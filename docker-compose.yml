@@ -1,4 +1,4 @@
-services:
+﻿services:
   redis:
     image: redis:7-alpine
     container_name: stock-redis
@@ -13,6 +13,32 @@ services:
       retries: 3
     restart: unless-stopped
 
+  mysql:
+    image: mysql:8.0
+    container_name: stock-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=REDACTED
+      - MYSQL_DATABASE=stockdb
+      - MYSQL_CHARACTER_SET_SERVER=utf8mb4
+      - MYSQL_COLLATION_SERVER=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  python-data:
+    build: ./python-data-service
+    container_name: stock-python-data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
   app:
     build: .
     container_name: stock-tracker
@@ -21,9 +47,17 @@ services:
     environment:
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/stockdb?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=123456
+      - AKSHARE_API_BASE_URL=http://python-data:8000
     depends_on:
       redis:
         condition: service_healthy
+      mysql:
+        condition: service_healthy
+      python-data:
+        condition: service_started
     restart: unless-stopped
 
   frontend:
@@ -39,3 +73,4 @@ services:
 
 volumes:
   redis-data:
+  mysql-data:
