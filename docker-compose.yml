@@ -19,7 +19,7 @@
     ports:
       - "3306:3306"
     environment:
-      - MYSQL_ROOT_PASSWORD=REDACTED
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:?REQUIRED}
       - MYSQL_DATABASE=stockdb
       - MYSQL_CHARACTER_SET_SERVER=utf8mb4
       - MYSQL_COLLATION_SERVER=utf8mb4_unicode_ci
@@ -49,7 +49,7 @@
       - SPRING_DATA_REDIS_PORT=6379
       - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/stockdb?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
       - SPRING_DATASOURCE_USERNAME=root
-      - SPRING_DATASOURCE_PASSWORD=123456
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_PASSWORD:-123456}
       - AKSHARE_API_BASE_URL=http://python-data:8000
     depends_on:
       redis:
