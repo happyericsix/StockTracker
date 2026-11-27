@@ -14,6 +14,7 @@ import com.happyericsix.stocktracker.repository.StrategyRepository;
 import com.happyericsix.stocktracker.repository.UserRepository;
 import com.happyericsix.stocktracker.service.ExpectationService;
 import com.happyericsix.stocktracker.service.PaperEquityBackfillService;
+import com.happyericsix.stocktracker.service.PaperPeriodicReviewService;
 import com.happyericsix.stocktracker.service.PaperTradingService;
 import com.happyericsix.stocktracker.service.TradeJournalService;
 import org.slf4j.Logger;
@@ -84,6 +85,7 @@ public class InternalStrategyController {
     private final JobRunService jobRunService;
     private final PaperAuthorizationRepository paperAuthorizationRepository;
     private final PaperEquityBackfillService paperEquityBackfillService;
+    private final PaperPeriodicReviewService paperPeriodicReviewService;
     private final String internalToken;
 
     public InternalStrategyController(UserRepository userRepository,
@@ -94,6 +96,7 @@ public class InternalStrategyController {
                                       JobRunService jobRunService,
                                       PaperAuthorizationRepository paperAuthorizationRepository,
                                       PaperEquityBackfillService paperEquityBackfillService,
+                                      PaperPeriodicReviewService paperPeriodicReviewService,
                                       @Value("${internal.api-token:}") String internalToken) {
         this.userRepository = userRepository;
         this.strategyRepository = strategyRepository;
@@ -103,6 +106,7 @@ public class InternalStrategyController {
         this.jobRunService = jobRunService;
         this.paperAuthorizationRepository = paperAuthorizationRepository;
         this.paperEquityBackfillService = paperEquityBackfillService;
+        this.paperPeriodicReviewService = paperPeriodicReviewService;
         this.internalToken = internalToken;
     }
 
@@ -437,6 +441,27 @@ public class InternalStrategyController {
         String summary = paperEquityBackfillService.catchUpAll();
         jobRunService.record(JobRunService.JOB_PAPER_EQUITY_BACKFILL, JobRunService.STATUS_OK,
                 "手动补账：" + summary);
+        return ResponseEntity.ok(Map.of("ok", true, "summary", summary));
+    }
+
+    /**
+     * 手动触发"周期复盘"（运维入口，2026-11-27）：复盘**上一个自然月**，幂等
+     * （已发的 dedupeKey 跳过）。存在的理由：任务只在周五 16:40 跑一次，且永远
+     * 只看"上个月"——当周任务失败（如 2026-11-27 的懒代理事故），那份月报过了
+     * 月底就**再也不会有第二次机会**。部署修复后手动补一发，把丢的信找回来。
+     */
+    @PostMapping("/paper/run-periodic-reviews")
+    public ResponseEntity<Map<String, Object>> runPeriodicReviews(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        if (!authorized(token)) {
+            return unauthorized();
+        }
+        paperPeriodicReviewService.runPeriodicReports(
+                com.happyericsix.stocktracker.util.CnTime.today());
+        String summary = "周期复盘已按今天（" + java.time.LocalDate.now() + "）补跑，"
+                + "已发的期间会幂等跳过";
+        jobRunService.record(JobRunService.JOB_PAPER_PERIODIC, JobRunService.STATUS_OK,
+                "手动补跑：" + summary);
         return ResponseEntity.ok(Map.of("ok", true, "summary", summary));
     }
 

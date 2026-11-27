@@ -38,6 +38,7 @@ import static org.mockito.Mockito.when;
 class PaperPeriodicReviewServiceTest {
 
     private StrategyRepository strategyRepository;
+    private com.happyericsix.stocktracker.repository.UserRepository userRepository;
     private PaperAccountRepository paperAccountRepository;
     private PaperTradeRepository paperTradeRepository;
     private PaperEquitySnapshotRepository paperEquitySnapshotRepository;
@@ -51,6 +52,7 @@ class PaperPeriodicReviewServiceTest {
     @BeforeEach
     void setUp() {
         strategyRepository = mock(StrategyRepository.class);
+        userRepository = mock(com.happyericsix.stocktracker.repository.UserRepository.class);
         paperAccountRepository = mock(PaperAccountRepository.class);
         paperTradeRepository = mock(PaperTradeRepository.class);
         paperEquitySnapshotRepository = mock(PaperEquitySnapshotRepository.class);
@@ -59,7 +61,7 @@ class PaperPeriodicReviewServiceTest {
         strategyClient = mock(StrategyClient.class);
         messageService = mock(MessageService.class);
         pushService = mock(PushService.class);
-        service = new PaperPeriodicReviewService(strategyRepository, paperAccountRepository,
+        service = new PaperPeriodicReviewService(strategyRepository, userRepository, paperAccountRepository,
                 paperTradeRepository, paperEquitySnapshotRepository, memoryLessonService,
                 paperReviewReportService, strategyClient, messageService, pushService);
         when(paperReviewReportService.verificationLine(any(), any())).thenReturn("规则证据：（测试占位）");
@@ -126,7 +128,12 @@ class PaperPeriodicReviewServiceTest {
 
     // ==================== 幂等即调度 ====================
 
+    private User stubbedOwner;
+
     private void stubStrategy() {
+        stubbedOwner = User.builder().id(7L).username("alice").build();
+        // 属主走按 id 重取（2026-11-27 懒代理修复）：消息必须发给重取到的实例
+        when(userRepository.findById(7L)).thenReturn(Optional.of(stubbedOwner));
         User user = User.builder().id(7L).username("alice").build();
         Strategy strategy = Strategy.builder()
                 .id(1L).user(user).symbol("601988").name("银行底仓").decisionMode("agent")
@@ -171,6 +178,31 @@ class PaperPeriodicReviewServiceTest {
         assertTrue(content.getValue().contains("区间收益"));       // 数字底座在场
         verify(strategyClient, never()).quarterlyReview(any(), any());  // 月度小结不调模型
         verify(pushService).push(eq("alice"), anyString(), anyString());
+    }
+
+    /** 懒代理回归钉（2026-11-27 线上事故）：月报/季信的收件人必须来自按 id 重取的属主。 */
+    @Test
+    void reportIsSavedAgainstRefetchedOwnerNotLazyProxy() {
+        stubStrategy();
+        when(messageService.reportSent(anyString())).thenReturn(false);
+
+        service.runPeriodicReports(LocalDate.of(2026, 11, 20));
+
+        verify(messageService).saveReport(eq(stubbedOwner), eq("STRATEGY_REVIEW"),
+                anyString(), eq("601988"), anyString());
+    }
+
+    /** 属主重取不到（用户被删）：静默跳过这一条，不许把整轮复盘炸成 error。 */
+    @Test
+    void missingOwnerSkipsReportQuietly() {
+        stubStrategy();
+        when(userRepository.findById(7L)).thenReturn(Optional.empty());
+        when(messageService.reportSent(anyString())).thenReturn(false);
+
+        service.runPeriodicReports(LocalDate.of(2026, 11, 20));
+
+        verify(messageService, never()).saveReport(any(), anyString(), anyString(), anyString(), anyString());
+        verify(pushService, never()).push(anyString(), anyString(), anyString());
     }
 
     @Test

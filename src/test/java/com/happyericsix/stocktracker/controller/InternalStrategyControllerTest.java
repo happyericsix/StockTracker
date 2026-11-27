@@ -11,6 +11,7 @@ import com.happyericsix.stocktracker.repository.UserRepository;
 import com.happyericsix.stocktracker.service.ExpectationService;
 import com.happyericsix.stocktracker.service.JobRunService;
 import com.happyericsix.stocktracker.service.PaperEquityBackfillService;
+import com.happyericsix.stocktracker.service.PaperPeriodicReviewService;
 import com.happyericsix.stocktracker.service.PaperTradingService;
 import com.happyericsix.stocktracker.service.TradeJournalService;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,8 @@ class InternalStrategyControllerTest {
         return new InternalStrategyController(userRepository, strategyRepository,
                 paperTradingService, Mockito.mock(TradeJournalService.class),
                 Mockito.mock(ExpectationService.class), Mockito.mock(JobRunService.class),
-                authorizationRepository, Mockito.mock(PaperEquityBackfillService.class), TOKEN);
+                authorizationRepository, Mockito.mock(PaperEquityBackfillService.class),
+                Mockito.mock(PaperPeriodicReviewService.class), TOKEN);
     }
 
     /** 用户 + 策略都解析成功的最小桩；服务层默认返回 null（各节 fail-open 置 null）。 */

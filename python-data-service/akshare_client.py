@@ -453,6 +453,26 @@ COVERAGE_GRACE_DAYS = 10
 KLINE_RETRY_ATTEMPTS = int(os.getenv("KLINE_RETRY_ATTEMPTS", "3"))
 KLINE_RETRY_BACKOFF_S = float(os.getenv("KLINE_RETRY_BACKOFF_S", "2.0"))
 
+# <h3>K 线源级熔断（2026-11-27 事故）</h3>
+# 腾讯 ifzq 整源故障时，单次请求的重试虽有界（3 次），但**每个调用方都在全价重试**：
+# 实测源连续故障 8 天，刷出 14.7 万条重试日志（约每 5 秒一轮 × 多调用方），
+# 日志被淹不说，每次都是 3 连击 × 15s 超时的白等。源级冷却与 `_stock_list_failed_at`
+# 同一条纪律：一轮重试全部烧穿 → 整源进入冷却期，冷却期内**快速失败**——不碰网络、
+# 不逐次打日志（get_history 侧同步降级为 debug）。恢复不靠定时器而靠冷却到期后的
+# 第一次真实请求探测，成功即复位。
+KLINE_SOURCE_COOLDOWN_S = float(os.getenv("KLINE_SOURCE_COOLDOWN_S", "300"))
+# 按源分账：腾讯日线（ifzq）与新浪分钟线是两条独立管道，一条故障不许连坐另一条。
+_kline_source_failed_at: dict = {"tencent-day": 0.0, "sina-minute": 0.0}
+
+
+def _kline_source_in_cooldown(source: str) -> bool:
+    failed_at = _kline_source_failed_at.get(source, 0.0)
+    return bool(failed_at) and (time.time() - failed_at < KLINE_SOURCE_COOLDOWN_S)
+
+
+class KlineSourceCircuitOpen(RuntimeError):
+    """K 线源熔断中：冷却期内快速失败（不重试不打日志，恢复靠到期探测）。"""
+
 
 def _days_between(start: str, end: str) -> int:
     try:
@@ -522,18 +542,30 @@ def _windows_for(start_date: str, end_date: str) -> list[tuple[str, str]]:
     return windows
 
 
-def _retry_kline_fetch(what: str, fetch):
-    """K 线取数的同源退避重试（参数与理由见 `KLINE_RETRY_ATTEMPTS` 注释）。
+def _retry_kline_fetch(what: str, fetch, source: str = "tencent-day"):
+    """K 线取数的同源退避重试 + 按源源级熔断（见 `KLINE_RETRY_ATTEMPTS` /
+    `KLINE_SOURCE_COOLDOWN_S` 注释）。
 
     只重试网络类异常（超时 / 连接 / JSON 解析失败——requests 的 JSONDecodeError
     是 ValueError 子类）；fetch 正常返回（包括空结果）不重试：空是源的正常回答，
-    判断"空"并决定怎么办是调用方的事。其余异常（如参数错误）原样抛出。
+    判断"空"并决定怎么办是调用方的事。其余异常（如参数错误）原样抛出（也不触发熔断）。
+    一轮重试全部烧穿 → 该源进入冷却；熔断期内后来的调用直接快速失败。
     """
+    if _kline_source_in_cooldown(source):
+        raise KlineSourceCircuitOpen(
+            f"K线源熔断中（{source}，冷却 {KLINE_SOURCE_COOLDOWN_S:.0f}s，"
+            "到期后自动探测恢复）")
     for attempt in range(max(1, KLINE_RETRY_ATTEMPTS)):
         try:
-            return fetch()
+            result = fetch()
+            _kline_source_failed_at[source] = 0.0   # 成功即复位：源活着，清掉历史故障
+            return result
         except (requests.Timeout, requests.ConnectionError, ValueError) as e:
             if attempt >= KLINE_RETRY_ATTEMPTS - 1:
+                _kline_source_failed_at[source] = time.time()
+                logger.warning("K线源连续 %d 次失败（%s: %s），进入 %.0fs 冷却",
+                               KLINE_RETRY_ATTEMPTS, what, type(e).__name__,
+                               KLINE_SOURCE_COOLDOWN_S)
                 raise
             wait = KLINE_RETRY_BACKOFF_S * (2 ** attempt)
             logger.warning("%s 取数异常（第 %d 次 %s），%.1fs 后重试",
@@ -549,7 +581,8 @@ def _fetch_page(code: str, period: str, start_date: str, end_date: str,
     params = {"param": f"{code},{period},{start_date},{end_date},{limit},{ADJUST_MODE}"}
     payload = _retry_kline_fetch(
         f"腾讯K线 {code}",
-        lambda: requests.get(url, params=params, headers=HEADERS, timeout=15).json())
+        lambda: requests.get(url, params=params, headers=HEADERS, timeout=15).json(),
+        source="tencent-day")
 
     code_key = code.lower()
     klines = None
@@ -670,7 +703,12 @@ def get_history(symbol: str, start_date: str = "", end_date: str = "",
             _history_cache[cache_key] = (now, records)
         return records or None
     except Exception as e:
-        logger.error("get_history 异常: %s (period=%s) -> %s", symbol, period, e)
+        # 熔断期内的快速失败**不打 error**：源整段故障时每个调用方各骂一遍，
+        # 8 天能刷几万条（2026-11-27 实测）；原因已在进入冷却时说过一次。
+        if isinstance(e, KlineSourceCircuitOpen):
+            logger.debug("get_history 快速失败（熔断中）: %s (period=%s)", symbol, period)
+        else:
+            logger.error("get_history 异常: %s (period=%s) -> %s", symbol, period, e)
         return None
 
 
@@ -732,7 +770,8 @@ def get_minute_kline(symbol: str, period: int = 5) -> Optional[list[dict]]:
         #  盘中结算依赖它，抖一下就白白损失一整天的盘中评估。）
         df = _retry_kline_fetch(
             f"新浪分钟K {code}",
-            lambda: akshare.stock_zh_a_minute(symbol=code, period=str(period), adjust=""))
+            lambda: akshare.stock_zh_a_minute(symbol=code, period=str(period), adjust=""),
+            source="sina-minute")
         if df is None or df.empty:
             logger.warning("分钟 K 数据为空: %s (period=%s)", symbol, period)
             return None

@@ -9,6 +9,8 @@ import com.happyericsix.stocktracker.repository.PaperAccountRepository;
 import com.happyericsix.stocktracker.repository.PaperEquitySnapshotRepository;
 import com.happyericsix.stocktracker.repository.PaperTradeRepository;
 import com.happyericsix.stocktracker.repository.StrategyRepository;
+import com.happyericsix.stocktracker.repository.UserRepository;
+import com.happyericsix.stocktracker.entity.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -53,6 +55,7 @@ public class PaperPeriodicReviewService {
     public static final String MESSAGE_TYPE = "STRATEGY_REVIEW";
 
     private final StrategyRepository strategyRepository;
+    private final UserRepository userRepository;
     private final PaperAccountRepository paperAccountRepository;
     private final PaperTradeRepository paperTradeRepository;
     private final PaperEquitySnapshotRepository paperEquitySnapshotRepository;
@@ -64,6 +67,7 @@ public class PaperPeriodicReviewService {
     private final ObjectMapper mapper = new ObjectMapper();
 
     public PaperPeriodicReviewService(StrategyRepository strategyRepository,
+                                      UserRepository userRepository,
                                       PaperAccountRepository paperAccountRepository,
                                       PaperTradeRepository paperTradeRepository,
                                       PaperEquitySnapshotRepository paperEquitySnapshotRepository,
@@ -73,6 +77,7 @@ public class PaperPeriodicReviewService {
                                       MessageService messageService,
                                       PushService pushService) {
         this.strategyRepository = strategyRepository;
+        this.userRepository = userRepository;
         this.paperAccountRepository = paperAccountRepository;
         this.paperTradeRepository = paperTradeRepository;
         this.paperEquitySnapshotRepository = paperEquitySnapshotRepository;
@@ -142,17 +147,37 @@ public class PaperPeriodicReviewService {
                     strategy.getId(), period.label(), firstEver);
             return;
         }
+        // 属主必须按 id 重取：定时任务没有开着会话，strategy.getUser() 是懒代理，
+        // saveReport/push 一碰 getUsername() 就 LazyInitializationException（2026-11-27
+        // 实发事故：两条策略的 10 月月报全死在这一行）。同族修复见 6c60760 的 ownerOf。
+        User owner = ownerOf(strategy);
+        if (owner == null) {
+            return;
+        }
         PaperAccount account = paperAccountRepository.findByStrategyId(strategy.getId()).orElse(null);
         String title = period.isQuarterEnd() ? "季度策略信" : "月度小结";
         String text = period.isQuarterEnd()
                 ? quarterlyLetterText(strategy, account, period)
                 : monthlySummaryText(strategy, account, period);
 
-        messageService.saveReport(strategy.getUser(), MESSAGE_TYPE, dedupeKey,
+        messageService.saveReport(owner, MESSAGE_TYPE, dedupeKey,
                 strategy.getSymbol(), text);
-        pushService.push(strategy.getUser().getUsername(),
+        pushService.push(owner.getUsername(),
                 title + " · " + strategy.getName(), snippet(text));
         log.info("{} sent strategy id={} period={}", title, strategy.getId(), period.label());
+    }
+
+    /** 属主按 id 重取（懒代理在无会话路径上不可用；getId() 不触发初始化）。 */
+    private User ownerOf(Strategy strategy) {
+        if (strategy == null || strategy.getUser() == null) {
+            return null;
+        }
+        try {
+            return userRepository.findById(strategy.getUser().getId()).orElse(null);
+        } catch (Exception e) {
+            log.debug("ownerOf 加载失败 strategy id={}：{}", strategy.getId(), e.toString());
+            return null;
+        }
     }
 
     // ==================== 月度小结（纯统计，不调模型） ====================

@@ -297,6 +297,10 @@ def _patch_flaky_source(monkeypatch, plan, seen):
     """plan：第 n 次调用（从 1 起）的处置——'conn' 抛连接错、'value' 抛解析错、
     否则按该值当 payload 返回。重试退避清零，测试不等真实 sleep。"""
     monkeypatch.setattr(akshare_client, "KLINE_RETRY_BACKOFF_S", 0.0)
+    # 熔断状态一并复位（2026-11-27 源级熔断后，前一个用例烧穿开断会把
+    # 后一个用例拦成快速失败——测试之间不许共享这条模块级状态）
+    for source in akshare_client._kline_source_failed_at:
+        akshare_client._kline_source_failed_at[source] = 0.0
     calls = {"n": 0}
 
     def flaky_get(url, params=None, headers=None, timeout=None):
