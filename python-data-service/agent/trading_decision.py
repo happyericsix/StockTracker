@@ -354,6 +354,23 @@ def parse_trade_decision(text: str) -> TradeDecision:
     )
 
 
+def _ontology_boundary_note() -> str:
+    """委员会输出契约的边界提示（本体生成物，fail-open）。
+
+    来源于 ontology/axioms.yaml 的 committee_boundary 段（scripts/gen_ontology.py
+    生成）。存在的理由：日志里出现过"Agent asked for size_fraction=X but caps it"——
+    委员会不知道自己的仓位建议会被三层夹取，还在请求超界值。产物缺失时返回
+    空串，委员会照常开会——本体层是增强，不是依赖（与记忆层同一条纪律）。
+    注意：这段话会随 role_system_version 哈希进痕迹，改动 = 新版本契约。
+    """
+    try:
+        from agent import ontology_terms
+        note = str(getattr(ontology_terms, "COMMITTEE_BOUNDARY_NOTE", "") or "").strip()
+        return ("\n\n" + note) if note else ""
+    except Exception:  # noqa: BLE001 —— fail-open
+        return ""
+
+
 def decision_prompt_contract() -> str:
     """给模型看的输出契约（**与解析器同源**：改解析器就得改这里，所以放在一起）。
 
@@ -411,6 +428,11 @@ def decision_prompt_contract() -> str:
         " max_position_pct 的分数。"
     )
 
+_decision_prompt_contract_inner = decision_prompt_contract
+
+
+def decision_prompt_contract() -> str:
+    return _decision_prompt_contract_inner() + _ontology_boundary_note()
 
 def prompt_version() -> str:
     """输出契约的版本（哈希），随痕迹落库。"""

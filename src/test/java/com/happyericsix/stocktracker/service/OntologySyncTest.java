@@ -8,6 +8,7 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -36,16 +37,24 @@ class OntologySyncTest {
 
     private static final Path SNAPSHOT = Path.of("ontology", "generated", "vocab_snapshot.json");
 
-    private static Map<String, String> contractConstants() throws IllegalAccessException {
+    private static Map<String, String> contractConstants() throws Exception {
         Map<String, String> constants = new HashMap<>();
-        for (Field field : ExecutionContract.class.getDeclaredFields()) {
-            if (field.getType() == String.class
-                    && java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
-                field.setAccessible(true);
-                constants.put(field.getName(), (String) field.get(null));
+        for (Class<?> clazz : List.of(ExecutionContract.class, ObjectiveFactKeys.class)) {
+            for (Field field : clazz.getDeclaredFields()) {
+                if (field.getType() == String.class
+                        && java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    field.setAccessible(true);
+                    constants.put(field.getName(), (String) field.get(null));
+                }
             }
         }
         return constants;
+    }
+
+    /** 词汇 → 承载它的常量类（快照 _meta.vocab_classes 声明，缺省 ExecutionContract）。 */
+    private static Class<?> classOf(JsonNode meta, String vocab) throws Exception {
+        String name = meta.path("vocab_classes").path(vocab).asText("ExecutionContract");
+        return Class.forName("com.happyericsix.stocktracker.service." + name);
     }
 
     private static JsonNode snapshot() throws Exception {
@@ -59,18 +68,25 @@ class OntologySyncTest {
         JsonNode root = snapshot();
         Map<String, String> constants = contractConstants();
 
-        root.path("vocabularies").properties().forEach(entry -> {
+        JsonNode meta = root.path("_meta");
+        for (Map.Entry<String, JsonNode> entry : root.path("vocabularies").properties()) {
             String vocab = entry.getKey();
-            entry.getValue().properties().forEach(term -> {
+            Class<?> clazz = classOf(meta, vocab);
+            for (Map.Entry<String, JsonNode> term : entry.getValue().properties()) {
                 String constant = term.getKey();
                 String expected = term.getValue().asText();
-                String actual = constants.get(constant);
-                assertNotNull(actual, vocab + "：ExecutionContract 缺常量 " + constant
-                        + "（本体词条已声明）");
-                assertEquals(expected, actual,
+                Field field = null;
+                try {
+                    field = clazz.getDeclaredField(constant);
+                } catch (NoSuchFieldException e) {
+                    assertNotNull(null, vocab + "：" + clazz.getSimpleName()
+                            + " 缺常量 " + constant + "（本体词条已声明）");
+                }
+                field.setAccessible(true);
+                assertEquals(expected, (String) field.get(null),
                         vocab + "." + constant + "：代码与本体源不一致");
-            });
-        });
+            }
+        }
     }
 
     @Test

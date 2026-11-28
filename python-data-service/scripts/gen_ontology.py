@@ -81,11 +81,21 @@ def build_snapshot(vocab: dict) -> dict:
     for name, spec in vocab.get("vocabularies", {}).items():
         vocabs[name] = {term["const"]: value
                         for value, term in sorted(spec.get("terms", {}).items())}
+    prefixes = {}
+    for name, spec in vocab.get("vocabularies", {}).items():
+        for prefix in spec.get("prefixes", [spec.get("prefix", "")]):
+            if prefix:
+                prefixes.setdefault(prefix, name)
     return {
         "_meta": {
             "meta_excludes": META_EXCLUDES,
-            "prefixes": {name: spec.get("prefix", "")
-                         for name, spec in vocab.get("vocabularies", {}).items()},
+            # prefix -> 词汇名（Java 测试按它判定"哪些常量必须入册"）
+            "prefixes": prefixes,
+            # 词汇名 -> Java 常量类（默认 ExecutionContract；fact_key 在 ObjectiveFactKeys）
+            "vocab_classes": {
+                name: spec.get("java_class", "ExecutionContract")
+                for name, spec in vocab.get("vocabularies", {}).items()
+            },
         },
         "vocabularies": vocabs,
     }
@@ -97,6 +107,38 @@ def write_snapshot(snapshot: dict) -> None:
     path.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True)
                     + "\n", encoding="utf-8")
     print(f"[gen_ontology] ✓ {path.relative_to(ROOT)}")
+
+
+def write_axiom_module(axioms: dict) -> None:
+    """公理与语义段进 Python 模块：search_semantics 工具与委员会边界注入消费。"""
+    ax_lines = ["AXIOM_DEFS = {"]
+    for key, ax in axioms.get("axioms", {}).items():
+        statement = str(ax.get("statement", "")).replace('"', "'")
+        ax_lines.append(f'    "{key}": {{"statement": "{statement}"}},')
+    ax_lines.append("}")
+    sec_lines = ["", "# 语义段（委员会边界注入用 committee_boundary 的 body）",
+                 "SEMANTIC_SECTIONS = {"]
+    boundary = ""
+    for section in axioms.get("prompt_sections", []):
+        sid = section.get("id", "")
+        body = str(section.get("body", "")).strip()
+        if sid == "committee_boundary":
+            boundary = body
+        title = str(section.get("title", "")).replace('"', "'")
+        body_lit = '"""' + body + '"""'
+        sec_lines.append(f'    "{sid}": {{"title": "{title}", "body": {body_lit}}},')
+    sec_lines.append("}")
+    note = ("", "# 委员会输出契约的边界提示（fail-open：本体产物缺失时用空串，委员会照常开会）",
+            f'COMMITTEE_BOUNDARY_NOTE = """{boundary}"""' if boundary
+            else 'COMMITTEE_BOUNDARY_NOTE = ""')
+    header = ("# === 本体公理与语义段（GENERATED —— ontology/axioms.yaml）勿手改 ===")
+    parts = ([header, ""] + ax_lines + sec_lines + list(note) + [""])
+    content = "\n".join(parts)
+    path = ROOT / "python-data-service" / "agent" / "ontology_terms.py"
+    # 追加到词汇模块之后（同一生成物文件，避免两个 generated 模块）
+    existing = path.read_text(encoding="utf-8").rstrip("\n")
+    path.write_text(existing + "\n\n" + content, encoding="utf-8", newline="\n")
+    print(f"[gen_ontology] ✓ {path.relative_to(ROOT)}（含公理与语义段）")
 
 
 def write_terms_module(vocab: dict) -> None:
@@ -140,11 +182,13 @@ def write_docs(vocab: dict, axioms: dict) -> None:
     lines.append("## 受控词汇表\n")
     for name, spec in vocab.get("vocabularies", {}).items():
         lines.append(f"### {name}（{spec.get('owner', '')}；镜像：{', '.join(spec.get('mirrors', []))}）\n")
-        lines.append("| 词条 | 常量 | 分类 | 定义 |")
-        lines.append("|---|---|---|---|")
+        lines.append("| 词条 | 常量 | 分类 | 定义 | FIBO 参考 |")
+        lines.append("|---|---|---|---|---|")
         for value, term in sorted(spec.get("terms", {}).items()):
             zh = str(term.get("zh", "")).replace("|", "\\|")
-            lines.append(f"| `{value}` | `{term['const']}` | {term.get('category', '')} | {zh} |")
+            fibo = term.get("fibo_ref", "")
+            fibo_col = f" {fibo} " if fibo else " "
+            lines.append(f"| `{value}` | `{term['const']}` | {term.get('category', '')} | {zh} |{fibo_col}|")
         lines.append("")
     lines.append("## 公理\n")
     lines.append("| 公理 | 陈述 | 钉住它的测试 |")
@@ -164,6 +208,7 @@ def main() -> None:
     validate(vocab)
     write_snapshot(build_snapshot(vocab))
     write_terms_module(vocab)
+    write_axiom_module(axioms)
     write_prompt_sections(axioms)
     write_docs(vocab, axioms)
     print("[gen_ontology] 全部产物已生成（幂等：重复运行零 diff）")

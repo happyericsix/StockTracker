@@ -29,3 +29,12 @@ agent 模式给 size_fraction<1 就是**部分卖出**（按持仓比例减仓�
 代理（agent_llm_unavailable/*_budget_exceeded…）是我们侧的故障或预算；
 系统（stale_data/data_gap/invalid_price）是数据护栏拦截。
 改进建议只针对策略类；环境与约束如实说明；治理类要数出"边界挡了多少单"。
+
+### 仓位边界提示（注入委员会输出契约）
+
+边界提醒：你给出的 size_fraction 不是最终仓位——结算侧会按
+min(策略配置 size_pct, 你的 size_fraction, 你签发的授权 max_position_pct)
+三层夹取后执行，并做整手取整与单bar成交量25%参与率上限。
+请求超过策略配置或授权的仓位没有意义：超出部分会被静默夹掉。
+想要更大仓位，正确做法是在 authorization.max_position_pct 里放宽边界
+（并在 notes 里说明理由），而不是把 size_fraction 报大。

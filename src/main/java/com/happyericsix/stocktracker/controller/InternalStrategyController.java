@@ -284,9 +284,45 @@ public class InternalStrategyController {
                     }
                 }
             }
+            // settledUnder（本体的纯语义关系，2026-11-28 疏通）：这笔成交当时适用哪份
+            // 授权——按"签发时间 ≤ 成交时刻"取最近一份区间推导，不改表。此前这层
+            // 关系只存在于时间窗里，复盘答不出"这单是在什么边界下成交的"。
+            Map<String, Object> settledUnder = settledUnderAt(id, t.getCreatedAt());
+            if (settledUnder != null) {
+                row.put("settledUnder", settledUnder);
+            }
             rows.add(row);
         }
         return rows;
+    }
+
+    /**
+     * 成交时刻适用的授权（settledUnder 的推导实现）：全量授权历史里
+     * issued_at ≤ 成交时刻的最近一份。成交早于任何授权（授权机制上线前的
+     * 老成交）返回 null——键不出现即"无边界记录"，不填假值。
+     */
+    private Map<String, Object> settledUnderAt(Long strategyId, java.time.LocalDateTime tradedAt) {
+        if (tradedAt == null) {
+            return null;
+        }
+        PaperAuthorization inEffect = null;
+        for (PaperAuthorization auth : paperAuthorizationRepository
+                .findByStrategyIdOrderByIssuedAtAsc(strategyId)) {
+            if (auth.getIssuedAt() != null && !auth.getIssuedAt().isAfter(tradedAt)) {
+                inEffect = auth;
+            } else {
+                break;
+            }
+        }
+        if (inEffect == null) {
+            return null;
+        }
+        Map<String, Object> node = new LinkedHashMap<>();
+        node.put("maxPositionPct", inEffect.getMaxPositionPct());
+        node.put("allowOpen", inEffect.getAllowOpen());
+        node.put("allowClose", inEffect.getAllowClose());
+        node.put("issuedAt", inEffect.getIssuedAt().toString());
+        return node;
     }
 
     /** 子量占总量的百分数（1 位小数）。分母缺失或 ≤0 返回 null：宁缺毋假。 */

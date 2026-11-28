@@ -179,6 +179,60 @@ class InternalStrategyControllerTest {
         assertNull(reviewBody(controller).get("authorization"));
     }
 
+    /**
+     * settledUnder（2026-11-28 疏通）：成交当时适用的授权按"签发 ≤ 成交"区间推导。
+     * 两份授权（10-15 的 10% 与 11-18 的 15%）之间成交 → 归后者。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void settledUnderDerivesAuthorizationInEffectAtTradeTime() {
+        InternalStrategyController controller = workingController();
+        PaperTradeResponse trade = new PaperTradeResponse(LocalDate.of(2026, 11, 19), "002548",
+                "SELL", new BigDecimal("3.59"), new BigDecimal("1200"),
+                new BigDecimal("4308"), "trailing_stop_pct",
+                java.time.LocalDateTime.of(2026, 11, 19, 9, 34, 1), null);
+        when(paperTradingService.getTrades(USERNAME, 4L)).thenReturn(List.of(trade));
+        when(authorizationRepository.findByStrategyIdOrderByIssuedAtAsc(4L)).thenReturn(List.of(
+                PaperAuthorization.builder()
+                        .maxPositionPct(new BigDecimal("0.10"))
+                        .allowOpen(true).allowClose(true)
+                        .issuedAt(java.time.LocalDateTime.of(2026, 10, 15, 9, 0)).build(),
+                PaperAuthorization.builder()
+                        .maxPositionPct(new BigDecimal("0.15"))
+                        .allowOpen(false).allowClose(true)
+                        .issuedAt(java.time.LocalDateTime.of(2026, 11, 18, 15, 30)).build()));
+
+        Map<String, Object> body = reviewBody(controller);
+        List<Map<String, Object>> trades = (List<Map<String, Object>>) body.get("trades");
+        Map<String, Object> settled = (Map<String, Object>) trades.get(0).get("settledUnder");
+
+        org.junit.jupiter.api.Assertions.assertEquals(new BigDecimal("0.15"),
+                settled.get("maxPositionPct"), "11-19 09:34 的成交归 11-18 签发的授权");
+        org.junit.jupiter.api.Assertions.assertEquals(false, settled.get("allowOpen"));
+    }
+
+    /** 成交早于任何授权（机制上线前的老成交）：键不出现，不填假值。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void settledUnderAbsentWhenNoAuthorizationPredatesTrade() {
+        InternalStrategyController controller = workingController();
+        PaperTradeResponse trade = new PaperTradeResponse(LocalDate.of(2026, 9, 3), "002548",
+                "BUY", new BigDecimal("4.22"), new BigDecimal("2300"),
+                new BigDecimal("9706"), "rsi_below",
+                java.time.LocalDateTime.of(2026, 9, 3, 13, 28), null);
+        when(paperTradingService.getTrades(USERNAME, 4L)).thenReturn(List.of(trade));
+        when(authorizationRepository.findByStrategyIdOrderByIssuedAtAsc(4L)).thenReturn(List.of(
+                PaperAuthorization.builder()
+                        .maxPositionPct(new BigDecimal("0.10"))
+                        .allowOpen(true).allowClose(true)
+                        .issuedAt(java.time.LocalDateTime.of(2026, 10, 15, 9, 0)).build()));
+
+        Map<String, Object> body = reviewBody(controller);
+        List<Map<String, Object>> trades = (List<Map<String, Object>>) body.get("trades");
+        org.junit.jupiter.api.Assertions.assertFalse(trades.get(0).containsKey("settledUnder"),
+                "授权上线前的成交没有边界记录——键不出现即诚实");
+    }
+
     @Test
     void rejectsMissingToken() {
         InternalStrategyController controller = workingController();

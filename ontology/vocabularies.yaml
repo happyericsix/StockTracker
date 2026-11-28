@@ -55,8 +55,8 @@ vocabularies:
     mirrors: [java, python]
     prefix: DECISION_
     terms:
-      buy:  { const: DECISION_BUY, zh: "买入信号" }
-      sell: { const: DECISION_SELL, zh: "卖出信号" }
+      buy:  { const: DECISION_BUY, zh: "买入信号", fibo_ref: "FIBO OrdinaryOrder/Execution — 意图，成交与否另论" }
+      sell: { const: DECISION_SELL, zh: "卖出信号", fibo_ref: "FIBO OrdinaryOrder" }
       skip: { const: DECISION_SKIP, zh: "看过但不动（最终裁决字段——覆盖buy/sell时表示不下单）" }
 
   decision_mode:
@@ -80,7 +80,7 @@ vocabularies:
     mirrors: [java, python]
     prefix: FILL_
     terms:
-      close:         { const: FILL_CLOSE, zh: "信号当根收盘价（日线用）" }
+      close:         { const: FILL_CLOSE, zh: "信号当根收盘价（日线用）", fibo_ref: "FIBO ExecutionPrice 口径之一" }
       next_open:     { const: FILL_NEXT_OPEN, zh: "次日开盘价（回测默认）" }
       realtime_last: { const: FILL_REALTIME_LAST, zh: "盘中最新价（实时结算，不参与回测对照）" }
 
@@ -105,6 +105,29 @@ vocabularies:
       proposal:          { const: TRIGGER_PROPOSAL, zh: "提案审批后重放触发" }
       account_gate:      { const: TRIGGER_ACCOUNT_GATE, zh: "账户守门员触发" }
       corporate_action:  { const: TRIGGER_CORPORATE_ACTION, zh: "公司行动（除权除息等）触发" }
+
+  fact_key:
+    owner: "客观事实通道（ObjectiveFactKeys——记忆里的数字必须走这套键）"
+    mirrors: [java]
+    java_class: ObjectiveFactKeys
+    prefix: PAPER_
+    prefixes: [PAPER_, BACKTEST_]
+    terms:
+      paper_equity:            { const: PAPER_EQUITY, zh: "模拟盘净值" }
+      paper_cash:              { const: PAPER_CASH, zh: "模拟盘现金" }
+      paper_shares:            { const: PAPER_SHARES, zh: "模拟盘持股数" }
+      paper_return_pct:        { const: PAPER_RETURN_PCT, zh: "相对初始本金收益率" }
+      paper_last_eval_at:      { const: PAPER_LAST_EVAL_AT, zh: "最近结算时刻" }
+      paper_max_drawdown_pct:  { const: PAPER_MAX_DRAWDOWN_PCT, zh: "至今最大回撤（由快照序列算出，单点不算）" }
+      paper_flat_days:         { const: PAPER_FLAT_DAYS, zh: "空仓交易日数" }
+      backtest_total_return_pct:        { const: BACKTEST_TOTAL_RETURN_PCT, zh: "回测总收益" }
+      backtest_buy_and_hold_return_pct: { const: BACKTEST_BUY_AND_HOLD_RETURN_PCT, zh: "回测期买入持有收益" }
+      backtest_excess_return_pct:       { const: BACKTEST_EXCESS_RETURN_PCT, zh: "超额收益" }
+      backtest_max_drawdown_pct:        { const: BACKTEST_MAX_DRAWDOWN_PCT, zh: "回测最大回撤" }
+      backtest_sharpe:                  { const: BACKTEST_SHARPE, zh: "夏普比率" }
+      backtest_win_rate_pct:            { const: BACKTEST_WIN_RATE_PCT, zh: "胜率" }
+      backtest_trade_count:             { const: BACKTEST_TRADE_COUNT, zh: "成交笔数" }
+      backtest_at:                      { const: BACKTEST_AT, zh: "回测时刻" }
 
 # 不参与同步测试的声明式词汇（尚无代码承载，先入册后落地）
 declarative:

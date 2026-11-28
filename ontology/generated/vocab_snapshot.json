@@ -7,13 +7,25 @@
       "CONVENE_FLAG_PATTERN_ESCALATION"
     ],
     "prefixes": {
-      "adjust_mode": "ADJUST_",
-      "decision": "DECISION_",
-      "decision_mode": "DECISION_MODE_",
-      "fill_basis": "FILL_",
-      "settlement_kind": "SETTLEMENT_",
-      "skip_reason": "SKIP_",
-      "trigger": "TRIGGER_"
+      "ADJUST_": "adjust_mode",
+      "BACKTEST_": "fact_key",
+      "DECISION_": "decision",
+      "DECISION_MODE_": "decision_mode",
+      "FILL_": "fill_basis",
+      "PAPER_": "fact_key",
+      "SETTLEMENT_": "settlement_kind",
+      "SKIP_": "skip_reason",
+      "TRIGGER_": "trigger"
+    },
+    "vocab_classes": {
+      "adjust_mode": "ExecutionContract",
+      "decision": "ExecutionContract",
+      "decision_mode": "ExecutionContract",
+      "fact_key": "ObjectiveFactKeys",
+      "fill_basis": "ExecutionContract",
+      "settlement_kind": "ExecutionContract",
+      "skip_reason": "ExecutionContract",
+      "trigger": "ExecutionContract"
     }
   },
   "vocabularies": {
@@ -29,6 +41,23 @@
     "decision_mode": {
       "DECISION_MODE_AGENT": "agent",
       "DECISION_MODE_RULE": "rule"
+    },
+    "fact_key": {
+      "BACKTEST_AT": "backtest_at",
+      "BACKTEST_BUY_AND_HOLD_RETURN_PCT": "backtest_buy_and_hold_return_pct",
+      "BACKTEST_EXCESS_RETURN_PCT": "backtest_excess_return_pct",
+      "BACKTEST_MAX_DRAWDOWN_PCT": "backtest_max_drawdown_pct",
+      "BACKTEST_SHARPE": "backtest_sharpe",
+      "BACKTEST_TOTAL_RETURN_PCT": "backtest_total_return_pct",
+      "BACKTEST_TRADE_COUNT": "backtest_trade_count",
+      "BACKTEST_WIN_RATE_PCT": "backtest_win_rate_pct",
+      "PAPER_CASH": "paper_cash",
+      "PAPER_EQUITY": "paper_equity",
+      "PAPER_FLAT_DAYS": "paper_flat_days",
+      "PAPER_LAST_EVAL_AT": "paper_last_eval_at",
+      "PAPER_MAX_DRAWDOWN_PCT": "paper_max_drawdown_pct",
+      "PAPER_RETURN_PCT": "paper_return_pct",
+      "PAPER_SHARES": "paper_shares"
     },
     "fill_basis": {
       "FILL_CLOSE": "close",

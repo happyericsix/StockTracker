@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 # 工具集：按"能力域"分组。core 是任何模式都保留的底座。
 TOOL_SETS = {
-    "core": ("get_quote", "get_history", "memory_search", "get_news"),
+    "core": ("get_quote", "get_history", "memory_search", "get_news", "search_semantics"),
     "market": ("search_stock", "get_quote", "get_quotes", "get_history",
                "get_indicators", "get_risk_metrics", "get_market_fund_flow"),
     "strategy": ("list_user_strategies", "review_strategy",

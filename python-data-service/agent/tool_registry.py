@@ -1168,6 +1168,78 @@ def _tool_fanout(args):
 
 REGISTRY = ToolRegistry()
 
+
+def _tool_search_semantics(args):
+    """按需检索本体层（ONTOLOGY-PRD 三期）：受控词汇 + 公理 + 执行语义段。
+
+    长尾机制问题（"t1_blocked 什么意思""授权怎么夹仓位"）的答案住在本体源里，
+    常驻 prompt 只放热路径——这个工具把长尾按需捞进上下文。纯本地计算
+    （消费生成物 agent.ontology_terms），零网络零 LLM。
+
+    匹配策略：关键词（按空白/标点切）对 词条值/常量名/中文定义/分类/公理陈述
+    做包含计数，命中越多排越前；零命中如实返回空（不要编）。
+    fail-open：本体产物缺失（生成器没跑/镜像没带上）返回 source_unavailable
+    而不是炸——语义检索是增强，不是依赖。
+    """
+    try:
+        from agent import ontology_terms
+    except Exception as exc:  # noqa: BLE001 —— 生成物未随分发
+        return tc.fail(tc.SOURCE_UNAVAILABLE,
+                       f"本体产物不可用（agent.ontology_terms 缺失：{exc}）。"
+                       "系统机制类问题请如实告知暂时查不到。", retryable=False)
+    if not getattr(ontology_terms, "VOCAB_DEFS", None):
+        return tc.fail(tc.SOURCE_UNAVAILABLE,
+                       "本体产物为空（生成器未运行？）。系统机制类问题请如实告知暂时查不到。",
+                       retryable=False)
+
+    query = str(args.get("query") or "").strip()
+    if not query:
+        return tc.fail(tc.INVALID_ARGS, "query 不能为空", retryable=False)
+    keywords = [k for k in
+                __import__("re").split(r"[\s,，;；/]+", query) if k]
+    limit = max(1, min(20, int(args.get("limit") or 8)))
+
+    hits = []
+
+    def score(text: str) -> int:
+        return sum(1 for k in keywords if k.lower() in str(text).lower())
+
+    for vocab, terms in ontology_terms.VOCAB_DEFS.items():
+        for value, meta in terms.items():
+            s = (score(value) * 3 + score(meta.get("const", "")) * 2
+                 + score(meta.get("zh", "")) * 2 + score(meta.get("category", "")))
+            if s > 0:
+                hits.append((s, {
+                    "kind": "term", "vocabulary": vocab, "value": value,
+                    "const": meta.get("const", ""), "zh": meta.get("zh", ""),
+                    "category": meta.get("category", ""),
+                }))
+    for key, meta in getattr(ontology_terms, "AXIOM_DEFS", {}).items():
+        s = score(key) * 2 + score(meta.get("statement", "")) * 2
+        if s > 0:
+            hits.append((s, {
+                "kind": "axiom", "id": key, "statement": meta.get("statement", ""),
+            }))
+    for sid, meta in getattr(ontology_terms, "SEMANTIC_SECTIONS", {}).items():
+        s = score(sid) * 2 + score(meta.get("title", "")) * 2 + score(meta.get("body", ""))
+        if s > 0:
+            body = str(meta.get("body", ""))
+            hits.append((s, {
+                "kind": "semantics", "id": sid, "title": meta.get("title", ""),
+                "body": body[:800] + ("…" if len(body) > 800 else ""),
+            }))
+
+    hits.sort(key=lambda h: -h[0])
+    results = [h for _, h in hits[:limit]]
+    if not results:
+        return tc.ok({"results": [], "note":
+                      "本体里没有命中词条。换个关键词（词条中文名/常量名），"
+                      "确实不存在就如实告诉用户。"})
+    return tc.ok({"results": results, "count": len(results),
+                  "note": "来自本体层（唯一真相源 ontology/*.yaml 的生成物），"
+                          "词条定义可直接引用作答。"})
+
+
 _SPECS = (
     ToolSpec(
         name="search_stock", namespace="stock",
@@ -1680,8 +1752,29 @@ _SPECS = (
         timeout_s=240.0, tags=("research",),
         result_budget_chars=6000,
         examples=({"question": "白酒三巨头最近的基本面和消息面谁更稳",
-                   "subtasks": [{"objective": "茅台最近的基本面与消息面要点", "focus_symbol": "600519"},
-                                {"objective": "五粮液最近的基本面与消息面要点", "focus_symbol": "000858"}]},),
+                   "subtasks": [{"objective": "茅台最近的基本面和消息面要点", "focus_symbol": "600519"},
+                                {"objective": "五粮液最近的基本面和消息面要点", "focus_symbol": "000858"}]},),
+    ),
+    ToolSpec(
+        name="search_semantics", namespace="ontology",
+        description=("Search THIS system's ontology (the authoritative semantics layer) for "
+                     "domain vocabulary, axioms and execution semantics: what a skip_reason "
+                     "really means, how position sizing is clamped, what a plan/authorization "
+                     "is, which fact keys exist. Use it BEFORE answering questions about how "
+                     "this system itself works (settlement schedule, position rules, trace "
+                     "meanings) — do not answer system-mechanism questions from general "
+                     "knowledge. Sources: ontology/vocabularies.yaml + axioms.yaml (generated "
+                     "into agent.ontology_terms)."),
+        parameters=_obj({
+            "query": {"type": "string",
+                      "description": "Keywords in Chinese or the term/constant name, e.g. "
+                                     "'部分卖出' / 'skip_reason 授权' / 'equity 恒等式'."},
+            "limit": {"type": "integer", "default": 8, "minimum": 1, "maximum": 20},
+        }, ["query"]),
+        handler=_tool_search_semantics,
+        layer=LAYER_PURE, scopes=(SCOPE_STRATEGY_READ_OWN,),
+        timeout_s=5.0, tags=("ontology", "semantics"),
+        examples=({"query": "为什么没成交 t1"}, {"query": "size_fraction 夹取"}),
     ),
 )
 
