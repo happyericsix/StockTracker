@@ -1,0 +1,121 @@
+# 受控词汇表 —— 模拟盘执行域的唯一真相源
+# 分类口径（复盘时先分清"环境问题还是策略问题"）：
+#   environment 环境（市场/数据侧的事实，如实说明即可）
+#   constraint 约束（A股规则或资金限制，不是策略问题）
+#   strategy   策略（规则看过没触发 / 状态不符——策略本身的判断）
+#   governance 治理（授权/预案/守门员/人审的边界裁决）
+#   agent      代理（LLM 侧的故障或预算，我们的问题不是市场的结论）
+#   system     系统（口径/数据护栏故障）
+
+vocabularies:
+
+  skip_reason:
+    owner: "结算引擎 PaperTradingService 落痕迹；判定源见各词条"
+    mirrors: [java, python]
+    prefix: SKIP_
+    terms:
+      market_closed:            { const: SKIP_MARKET_CLOSED, category: environment, zh: "非交易时段" }
+      suspended:                { const: SKIP_SUSPENDED, category: environment, zh: "停牌" }
+      no_bar:                   { const: SKIP_NO_BAR, category: environment, zh: "当日无K线（日线源未发布或休市），结算以它跳过的日子可被晚间重试补回" }
+      data_unavailable:         { const: SKIP_DATA_UNAVAILABLE, category: environment, zh: "取数失败（数据源不可用）——查数据源可用性" }
+      stale_data:               { const: SKIP_STALE_DATA, category: system, zh: "最新完结bar距墙钟过远（停牌/数据源卡住）——取到了数据但它是旧的，与data_unavailable分开" }
+      data_gap:                 { const: SKIP_DATA_GAP, category: system, zh: "bar序列断档/乱序/盘前竞价柱——数据问题不能被当成没有信号" }
+      warmup:                   { const: SKIP_WARMUP, category: constraint, zh: "指标窗口未预热（如MA60需60根K线），规则当时不可能触发，与规则没成立是两回事" }
+      limit_blocked:            { const: SKIP_LIMIT_BLOCKED, category: constraint, zh: "涨停买不进/跌停卖不出——排队也成交不了，模拟盘同样不成交" }
+      t1_blocked:               { const: SKIP_T1_BLOCKED, category: constraint, zh: "T+1批次锁：当日买入的批次不可卖，老批次不受限——A股规则，不是策略问题" }
+      ex_dividend_day:         { const: SKIP_EX_DIVIDEND_DAY, category: constraint, zh: "除权除息日跳过（复权口径切换日）" }
+      insufficient_cash_for_one_lot: { const: SKIP_INSUFFICIENT_CASH_FOR_ONE_LOT, category: constraint, zh: "现金不够买一手（高价股常见）" }
+      insufficient_cash:        { const: SKIP_INSUFFICIENT_CASH, category: constraint, zh: "现金不足" }
+      invalid_price:            { const: SKIP_INVALID_PRICE, category: system, zh: "无可用价格，宁可不结算也不写错净值" }
+      volume_capped:            { const: SKIP_VOLUME_CAPPED, category: constraint, zh: "单bar成交量参与率不够吃下一手（25%上限）——流动性约束" }
+      rule_not_met:             { const: SKIP_RULE_NOT_MET, category: strategy, zh: "规则看过、条件没成立——市场没给机会" }
+      state_mismatch:           { const: SKIP_STATE_MISMATCH, category: strategy, zh: "信号与账户状态不符（已持仓却收到买入/空仓却收到卖出）" }
+      agent_unparsable:         { const: SKIP_AGENT_UNPARSABLE, category: agent, zh: "agent输出读不懂——频次高说明提示词或模型有问题" }
+      agent_budget_exceeded:    { const: SKIP_AGENT_BUDGET_EXCEEDED, category: agent, zh: "agent当日硬预算（调用次数/token）用完——与模型说HOLD分开统计" }
+      agent_llm_unavailable:    { const: SKIP_AGENT_LLM_UNAVAILABLE, category: agent, zh: "LLM服务不可用（如用户未配BYOK Key）——我们的故障，不是市场的结论" }
+      agent_no_new_information: { const: SKIP_AGENT_NO_NEW_INFORMATION, category: agent, zh: "没有值得开会的触发理由，根本没开会（事件驱动召集门控）——与规则没触发分开" }
+      already_traded_today:     { const: SKIP_ALREADY_TRADED_TODAY, category: strategy, zh: "今天已成交过（盘中那条路），本节只按收盘重估不再下单——那天恰恰是唯一有成交的一天" }
+      awaiting_authorization:   { const: SKIP_AWAITING_AUTHORIZATION, category: governance, zh: "agent盘中执行还没有任何一次委员会授权（策略刚开或从未开会）" }
+      outside_authorization:    { const: SKIP_OUTSIDE_AUTHORIZATION, category: governance, zh: "信号在授权边界之外（如allow_open=false时买入）——被边界挡下，与市场没给机会分开" }
+      agent_intraday_disabled:  { const: SKIP_AGENT_INTRADAY_DISABLED, category: governance, zh: "委员会开会后明确关闭盘中执行——与没开会方向相反" }
+      auth_expired:             { const: SKIP_AUTH_EXPIRED, category: governance, zh: "授权超过TTL（持仓3天/空仓5天），旧边界不再管当天的事" }
+      watch_hold:               { const: SKIP_WATCH_HOLD, category: governance, zh: "盘中盯盘agent被问过但决定不动（含否决规则信号）——规则与盯盘分歧是最需审计的样本" }
+      intraday_watch_budget_exceeded: { const: SKIP_INTRADAY_WATCH_BUDGET_EXCEEDED, category: agent, zh: "盯盘agent当日预算（默认20次/策略）用完，回落到规则+授权边界执行" }
+      portfolio_halted:         { const: SKIP_PORTFOLIO_HALTED, category: governance, zh: "组合级熔断：用户全部模拟盘总净值回撤超阈值，新开仓暂停（平仓不受影响——熔断降风险不锁出口）" }
+      gate_veto:                { const: SKIP_GATE_VETO, category: governance, zh: "账户守门员否决了信号/提案（看过且给出账户级理由）" }
+      gate_hold:                { const: SKIP_GATE_HOLD, category: governance, zh: "守门员看过决定不动（含flag只标记不下单）" }
+      gate_budget_exceeded:     { const: SKIP_GATE_BUDGET_EXCEEDED, category: agent, zh: "守门员当日LLM预算用完" }
+      plan_invalidated:         { const: SKIP_PLAN_INVALIDATED, category: governance, zh: "预案失效条款命中（价格出区间/高影响新闻）——失效当天可能恢复盯盘接管" }
+      plan_trigger_not_met:     { const: SKIP_PLAN_TRIGGER_NOT_MET, category: governance, zh: "预案当日生效、收盘时一条都没触发——预注册了但市场没走到，是预案质量复盘的核心样本" }
+      pending_approval:         { const: SKIP_PENDING_APPROVAL, category: governance, zh: "人工授权闭环：委员会想动但这一单要人签字，拦成待审批提案——止损硬通道不排队" }
+      shadow_recorded:          { const: SKIP_SHADOW_RECORDED, category: governance, zh: "影子会议：委员会照常辩论、结论进痕迹但不执行不落授权，不计入真开会统计" }
+
+  decision:
+    owner: "决策引擎/委员会"
+    mirrors: [java, python]
+    prefix: DECISION_
+    terms:
+      buy:  { const: DECISION_BUY, zh: "买入信号" }
+      sell: { const: DECISION_SELL, zh: "卖出信号" }
+      skip: { const: DECISION_SKIP, zh: "看过但不动（最终裁决字段——覆盖buy/sell时表示不下单）" }
+
+  decision_mode:
+    owner: "策略声明 + 指纹"
+    mirrors: [java, python]
+    prefix: DECISION_MODE_
+    terms:
+      rule:  { const: DECISION_MODE_RULE, zh: "策略DSL的确定性规则" }
+      agent: { const: DECISION_MODE_AGENT, zh: "多角色agent辩论后给出的决策——曲线中途换模式即为两条曲线" }
+
+  settlement_kind:
+    owner: "结算调度"
+    mirrors: [java, python]
+    prefix: SETTLEMENT_
+    terms:
+      daily:    { const: SETTLEMENT_DAILY, zh: "日线结算（15:30），唯一写净值快照与客观事实的路径" }
+      realtime: { const: SETTLEMENT_REALTIME, zh: "盘中实时结算（事件驱动，一天可多次，不写快照）" }
+
+  fill_basis:
+    owner: "成交价口径（指纹成员）"
+    mirrors: [java, python]
+    prefix: FILL_
+    terms:
+      close:         { const: FILL_CLOSE, zh: "信号当根收盘价（日线用）" }
+      next_open:     { const: FILL_NEXT_OPEN, zh: "次日开盘价（回测默认）" }
+      realtime_last: { const: FILL_REALTIME_LAST, zh: "盘中最新价（实时结算，不参与回测对照）" }
+
+  adjust_mode:
+    owner: "复权口径（qfq单一真相源）"
+    mirrors: [java, python]
+    prefix: ADJUST_
+    terms:
+      none: { const: ADJUST_NONE, zh: "不复权" }
+      qfq:  { const: ADJUST_QFQ, zh: "前复权（默认——回测与实时必须同口径）" }
+
+  trigger:
+    owner: "结算调度（Java独有镜像，Python侧暂无）"
+    mirrors: [java]
+    prefix: TRIGGER_
+    terms:
+      cron:              { const: TRIGGER_CRON, zh: "定时触发（15:30日线结算）" }
+      event:             { const: TRIGGER_EVENT, zh: "行情刷新事件触发（盘中）" }
+      manual:            { const: TRIGGER_MANUAL, zh: "手动触发" }
+      watch:             { const: TRIGGER_WATCH, zh: "盯盘agent触发" }
+      plan:              { const: TRIGGER_PLAN, zh: "前日预案确定性执行触发" }
+      proposal:          { const: TRIGGER_PROPOSAL, zh: "提案审批后重放触发" }
+      account_gate:      { const: TRIGGER_ACCOUNT_GATE, zh: "账户守门员触发" }
+      corporate_action:  { const: TRIGGER_CORPORATE_ACTION, zh: "公司行动（除权除息等）触发" }
+
+# 不参与同步测试的声明式词汇（尚无代码承载，先入册后落地）
+declarative:
+  snapshot_source:
+    terms:
+      settlement:     { zh: "日线结算亲笔（列值为NULL即此义）" }
+      trace_backfill: { zh: "净值补账-痕迹回填：照抄结算痕迹after值，精确" }
+      catchup:        { zh: "净值补账-缺口补算：历史收盘价重估，费用估算" }
+  pnl_basis:
+    note: "盈亏口径必须声明基准——预警的-85%事故源于口径未声明（待二期词条化）"
+    terms:
+      vs_initial_capital: { zh: "相对初始本金" }
+      vs_high_watermark:  { zh: "相对净值高水位" }
+      realized_plus_open: { zh: "已实现+浮动" }

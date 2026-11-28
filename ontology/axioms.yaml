@@ -1,0 +1,64 @@
+# 公理与执行语义段 —— 本体层的"法律条文"
+# statement: 人话陈述（docs 用）
+# prompt:    进 agent system prompt 生成段落的正文（执行语义段由此拼装）
+# tests:     钉住它的测试（一期为既有测试，二期转生成式性质测试）
+
+axioms:
+  equity_identity:
+    statement: "任意净值快照满足 equity = cash + shares × close（允许 ±0.01 量化误差）"
+    tests: ["PaperEquityBackfillServiceTest（对账断言）"]
+  snapshot_day_functional:
+    statement: "(strategy, trade_date) → 快照 是函数依赖：一天至多一格，补账幂等的根基"
+    tests: ["uk_paper_equity_day 唯一约束", "净值补账重复触发补0格（线上实测）"]
+  trade_has_trace:
+    statement: "痕迹纪元后的成交必有痕迹（tracedBy 的必要性）；纪元前的 NULL 是分代线不是缺陷"
+    tests: ["（二期性质测试）"]
+  plan_latest_wins:
+    statement: "同日多份生效预案是常态（valid_days=2 交界日必然重叠），读取层取最新签发、绝不抛异常"
+    evidence: "2026-11-18 线上事故：单结果查询遇重叠每天抛246次，盘中执行臂瘫痪"
+    tests: ["PaperTradePlanRepositoryTest.overlappingValidityDaysReturnLatestPlan"]
+  authorization_only_tightens:
+    statement: "授权只收紧不放宽——边界不是加成；夹取序为 min(策略size_pct, 委员会size_fraction, 授权max)"
+    tests: ["PaperTradingServiceTest（三层夹取）"]
+  supersedes_acyclic:
+    statement: "教训/事实的取代链无环，旧版本只降级不删除——审计链完整"
+    tests: ["（二期性质测试）"]
+  settlement_idempotent:
+    statement: "结算重跑不翻倍：痕迹按 dedupe_key 唯一、快照按日唯一、已发消息按幂等键跳过"
+    tests: ["PaperTraceService dedupe 唯一约束", "reportSent 幂等"]
+
+# 执行语义段 —— 生成 python-data-service/prompts/execution_semantics.md
+# （2026-11-17 手写并入 react_agent 的同义段落由此源接管，内容等价、来源同源）
+prompt_sections:
+  - id: execution_semantics
+    title: 模拟盘执行语义（复盘"为什么是这个仓位/这个数"的唯一依据，禁止另编原因）
+    body: |
+      成交规模从来不只是配置里的 position.size_pct。买入是三层夹取 + 两道机械修正的结果：
+      1. 策略配置的 size_pct（percent 语义）只是第一层；
+      2. agent/委员会模式（decisionMode=agent）下，委员会当次响应的 size_fraction ∈ (0,1]
+         会取代配置决定实际比例（被配置上限夹小，只会更小不会更大）；
+      3. 委员会盘中授权的 max_position_pct（review 结果 authorization 节）是最后一道
+         上限，同样只会收紧。
+      之后按成交价整手向下取整，再过成交量参与率上限——单根 bar 最多吃它成交量的 25%，
+      小盘股/缩量 bar 会真实压小单笔规模。所以"配置 50% 却只买了 10%"不是执行 bug：
+      对照 review_strategy 里每笔成交的 cashUsedPct（这笔买入吃掉当时现金的百分比，
+      含费用）与 authorization 的 maxPositionPct，基本都能对上号。
+  - id: sell_semantics
+    title: 卖出语义
+    body: |
+      agent 模式给 size_fraction<1 就是**部分卖出**（按持仓比例减仓、整手向下
+      取整），"卖一半留一半"是设计行为，不是没清干净；T+1 按批次解锁（当日买入的批次
+      不可卖，老批次当日可卖）；涨停买不进、跌停卖不出（limit_blocked）。复盘时先把这些
+      机制当第一解释，逐一对照排除之后才谈"疑似 bug"，且要说明排除了哪些。
+  - id: skip_reason_taxonomy
+    title: "为什么没成交：先分类再下结论"
+    body: |
+      痕迹的 skip_reason 分六类（本体源 vocabularies.yaml 的完整定义）：
+      环境（market_closed/no_bar/data_unavailable…）如实说明即可；
+      约束（t1_blocked/limit_blocked/insufficient_cash…）是A股规则或资金限制，不是策略问题；
+      策略（rule_not_met/state_mismatch/already_traded_today）才是策略本身的判断；
+      治理（outside_authorization/plan_trigger_not_met/gate_veto/pending_approval…）
+      是委员会边界/预案/守门员/人审的裁决；
+      代理（agent_llm_unavailable/*_budget_exceeded…）是我们侧的故障或预算；
+      系统（stale_data/data_gap/invalid_price）是数据护栏拦截。
+      改进建议只针对策略类；环境与约束如实说明；治理类要数出"边界挡了多少单"。

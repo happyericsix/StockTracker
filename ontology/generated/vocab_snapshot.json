@@ -1,0 +1,90 @@
+{
+  "_meta": {
+    "meta_excludes": [
+      "SETTLEMENT_KIND_FIELD",
+      "UNKNOWN_PREFIX",
+      "CONVENE_FLAG_AUTH_REVIEW",
+      "CONVENE_FLAG_PATTERN_ESCALATION"
+    ],
+    "prefixes": {
+      "adjust_mode": "ADJUST_",
+      "decision": "DECISION_",
+      "decision_mode": "DECISION_MODE_",
+      "fill_basis": "FILL_",
+      "settlement_kind": "SETTLEMENT_",
+      "skip_reason": "SKIP_",
+      "trigger": "TRIGGER_"
+    }
+  },
+  "vocabularies": {
+    "adjust_mode": {
+      "ADJUST_NONE": "none",
+      "ADJUST_QFQ": "qfq"
+    },
+    "decision": {
+      "DECISION_BUY": "buy",
+      "DECISION_SELL": "sell",
+      "DECISION_SKIP": "skip"
+    },
+    "decision_mode": {
+      "DECISION_MODE_AGENT": "agent",
+      "DECISION_MODE_RULE": "rule"
+    },
+    "fill_basis": {
+      "FILL_CLOSE": "close",
+      "FILL_NEXT_OPEN": "next_open",
+      "FILL_REALTIME_LAST": "realtime_last"
+    },
+    "settlement_kind": {
+      "SETTLEMENT_DAILY": "daily",
+      "SETTLEMENT_REALTIME": "realtime"
+    },
+    "skip_reason": {
+      "SKIP_AGENT_BUDGET_EXCEEDED": "agent_budget_exceeded",
+      "SKIP_AGENT_INTRADAY_DISABLED": "agent_intraday_disabled",
+      "SKIP_AGENT_LLM_UNAVAILABLE": "agent_llm_unavailable",
+      "SKIP_AGENT_NO_NEW_INFORMATION": "agent_no_new_information",
+      "SKIP_AGENT_UNPARSABLE": "agent_unparsable",
+      "SKIP_ALREADY_TRADED_TODAY": "already_traded_today",
+      "SKIP_AUTH_EXPIRED": "auth_expired",
+      "SKIP_AWAITING_AUTHORIZATION": "awaiting_authorization",
+      "SKIP_DATA_GAP": "data_gap",
+      "SKIP_DATA_UNAVAILABLE": "data_unavailable",
+      "SKIP_EX_DIVIDEND_DAY": "ex_dividend_day",
+      "SKIP_GATE_BUDGET_EXCEEDED": "gate_budget_exceeded",
+      "SKIP_GATE_HOLD": "gate_hold",
+      "SKIP_GATE_VETO": "gate_veto",
+      "SKIP_INSUFFICIENT_CASH": "insufficient_cash",
+      "SKIP_INSUFFICIENT_CASH_FOR_ONE_LOT": "insufficient_cash_for_one_lot",
+      "SKIP_INTRADAY_WATCH_BUDGET_EXCEEDED": "intraday_watch_budget_exceeded",
+      "SKIP_INVALID_PRICE": "invalid_price",
+      "SKIP_LIMIT_BLOCKED": "limit_blocked",
+      "SKIP_MARKET_CLOSED": "market_closed",
+      "SKIP_NO_BAR": "no_bar",
+      "SKIP_OUTSIDE_AUTHORIZATION": "outside_authorization",
+      "SKIP_PENDING_APPROVAL": "pending_approval",
+      "SKIP_PLAN_INVALIDATED": "plan_invalidated",
+      "SKIP_PLAN_TRIGGER_NOT_MET": "plan_trigger_not_met",
+      "SKIP_PORTFOLIO_HALTED": "portfolio_halted",
+      "SKIP_RULE_NOT_MET": "rule_not_met",
+      "SKIP_SHADOW_RECORDED": "shadow_recorded",
+      "SKIP_STALE_DATA": "stale_data",
+      "SKIP_STATE_MISMATCH": "state_mismatch",
+      "SKIP_SUSPENDED": "suspended",
+      "SKIP_T1_BLOCKED": "t1_blocked",
+      "SKIP_VOLUME_CAPPED": "volume_capped",
+      "SKIP_WARMUP": "warmup",
+      "SKIP_WATCH_HOLD": "watch_hold"
+    },
+    "trigger": {
+      "TRIGGER_ACCOUNT_GATE": "account_gate",
+      "TRIGGER_CORPORATE_ACTION": "corporate_action",
+      "TRIGGER_CRON": "cron",
+      "TRIGGER_EVENT": "event",
+      "TRIGGER_MANUAL": "manual",
+      "TRIGGER_PLAN": "plan",
+      "TRIGGER_PROPOSAL": "proposal",
+      "TRIGGER_WATCH": "watch"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+# """本体词汇定义（GENERATED —— 由 ontology/vocabularies.yaml 生成，勿手改）。
+# 消费方：工具层字段说明 / review 语义块。再生成：scripts/gen_ontology.py。
+# """  # noqa: D001
+
+# vocab -> value -> {zh, category, agent_note}
+VOCAB_DEFS = {
+    "skip_reason": {
+        "agent_budget_exceeded": {"zh": "agent当日硬预算（调用次数/token）用完——与模型说HOLD分开统计", "category": "agent"},
+        "agent_intraday_disabled": {"zh": "委员会开会后明确关闭盘中执行——与没开会方向相反", "category": "governance"},
+        "agent_llm_unavailable": {"zh": "LLM服务不可用（如用户未配BYOK Key）——我们的故障，不是市场的结论", "category": "agent"},
+        "agent_no_new_information": {"zh": "没有值得开会的触发理由，根本没开会（事件驱动召集门控）——与规则没触发分开", "category": "agent"},
+        "agent_unparsable": {"zh": "agent输出读不懂——频次高说明提示词或模型有问题", "category": "agent"},
+        "already_traded_today": {"zh": "今天已成交过（盘中那条路），本节只按收盘重估不再下单——那天恰恰是唯一有成交的一天", "category": "strategy"},
+        "auth_expired": {"zh": "授权超过TTL（持仓3天/空仓5天），旧边界不再管当天的事", "category": "governance"},
+        "awaiting_authorization": {"zh": "agent盘中执行还没有任何一次委员会授权（策略刚开或从未开会）", "category": "governance"},
+        "data_gap": {"zh": "bar序列断档/乱序/盘前竞价柱——数据问题不能被当成没有信号", "category": "system"},
+        "data_unavailable": {"zh": "取数失败（数据源不可用）——查数据源可用性", "category": "environment"},
+        "ex_dividend_day": {"zh": "除权除息日跳过（复权口径切换日）", "category": "constraint"},
+        "gate_budget_exceeded": {"zh": "守门员当日LLM预算用完", "category": "agent"},
+        "gate_hold": {"zh": "守门员看过决定不动（含flag只标记不下单）", "category": "governance"},
+        "gate_veto": {"zh": "账户守门员否决了信号/提案（看过且给出账户级理由）", "category": "governance"},
+        "insufficient_cash": {"zh": "现金不足", "category": "constraint"},
+        "insufficient_cash_for_one_lot": {"zh": "现金不够买一手（高价股常见）", "category": "constraint"},
+        "intraday_watch_budget_exceeded": {"zh": "盯盘agent当日预算（默认20次/策略）用完，回落到规则+授权边界执行", "category": "agent"},
+        "invalid_price": {"zh": "无可用价格，宁可不结算也不写错净值", "category": "system"},
+        "limit_blocked": {"zh": "涨停买不进/跌停卖不出——排队也成交不了，模拟盘同样不成交", "category": "constraint"},
+        "market_closed": {"zh": "非交易时段", "category": "environment"},
+        "no_bar": {"zh": "当日无K线（日线源未发布或休市），结算以它跳过的日子可被晚间重试补回", "category": "environment"},
+        "outside_authorization": {"zh": "信号在授权边界之外（如allow_open=false时买入）——被边界挡下，与市场没给机会分开", "category": "governance"},
+        "pending_approval": {"zh": "人工授权闭环：委员会想动但这一单要人签字，拦成待审批提案——止损硬通道不排队", "category": "governance"},
+        "plan_invalidated": {"zh": "预案失效条款命中（价格出区间/高影响新闻）——失效当天可能恢复盯盘接管", "category": "governance"},
+        "plan_trigger_not_met": {"zh": "预案当日生效、收盘时一条都没触发——预注册了但市场没走到，是预案质量复盘的核心样本", "category": "governance"},
+        "portfolio_halted": {"zh": "组合级熔断：用户全部模拟盘总净值回撤超阈值，新开仓暂停（平仓不受影响——熔断降风险不锁出口）", "category": "governance"},
+        "rule_not_met": {"zh": "规则看过、条件没成立——市场没给机会", "category": "strategy"},
+        "shadow_recorded": {"zh": "影子会议：委员会照常辩论、结论进痕迹但不执行不落授权，不计入真开会统计", "category": "governance"},
+        "stale_data": {"zh": "最新完结bar距墙钟过远（停牌/数据源卡住）——取到了数据但它是旧的，与data_unavailable分开", "category": "system"},
+        "state_mismatch": {"zh": "信号与账户状态不符（已持仓却收到买入/空仓却收到卖出）", "category": "strategy"},
+        "suspended": {"zh": "停牌", "category": "environment"},
+        "t1_blocked": {"zh": "T+1批次锁：当日买入的批次不可卖，老批次不受限——A股规则，不是策略问题", "category": "constraint"},
+        "volume_capped": {"zh": "单bar成交量参与率不够吃下一手（25%上限）——流动性约束", "category": "constraint"},
+        "warmup": {"zh": "指标窗口未预热（如MA60需60根K线），规则当时不可能触发，与规则没成立是两回事", "category": "constraint"},
+        "watch_hold": {"zh": "盘中盯盘agent被问过但决定不动（含否决规则信号）——规则与盯盘分歧是最需审计的样本", "category": "governance"},
+    },
+    "decision": {
+        "buy": {"zh": "买入信号", "category": ""},
+        "sell": {"zh": "卖出信号", "category": ""},
+        "skip": {"zh": "看过但不动（最终裁决字段——覆盖buy/sell时表示不下单）", "category": ""},
+    },
+    "decision_mode": {
+        "agent": {"zh": "多角色agent辩论后给出的决策——曲线中途换模式即为两条曲线", "category": ""},
+        "rule": {"zh": "策略DSL的确定性规则", "category": ""},
+    },
+    "settlement_kind": {
+        "daily": {"zh": "日线结算（15:30），唯一写净值快照与客观事实的路径", "category": ""},
+        "realtime": {"zh": "盘中实时结算（事件驱动，一天可多次，不写快照）", "category": ""},
+    },
+    "fill_basis": {
+        "close": {"zh": "信号当根收盘价（日线用）", "category": ""},
+        "next_open": {"zh": "次日开盘价（回测默认）", "category": ""},
+        "realtime_last": {"zh": "盘中最新价（实时结算，不参与回测对照）", "category": ""},
+    },
+    "adjust_mode": {
+        "none": {"zh": "不复权", "category": ""},
+        "qfq": {"zh": "前复权（默认——回测与实时必须同口径）", "category": ""},
+    },
+    "trigger": {
+        "account_gate": {"zh": "账户守门员触发", "category": ""},
+        "corporate_action": {"zh": "公司行动（除权除息等）触发", "category": ""},
+        "cron": {"zh": "定时触发（15:30日线结算）", "category": ""},
+        "event": {"zh": "行情刷新事件触发（盘中）", "category": ""},
+        "manual": {"zh": "手动触发", "category": ""},
+        "plan": {"zh": "前日预案确定性执行触发", "category": ""},
+        "proposal": {"zh": "提案审批后重放触发", "category": ""},
+        "watch": {"zh": "盯盘agent触发", "category": ""},
+    },
+}

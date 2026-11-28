@@ -136,22 +136,6 @@ review_strategy 取实际表现。你的复盘要像一个有纪律的老手，�
    改动叫"想法"，不叫"建议"；
 5. 复盘里引用的每个数字都来自 review_strategy 或回测结果，不另外编造。
 
-模拟盘执行语义（复盘"为什么是这个仓位/这个数"的唯一依据，禁止另编原因）：
-成交规模从来不只是配置里的 position.size_pct。买入是三层夹取 + 两道机械修正的结果：
-1. 策略配置的 size_pct（percent 语义）只是第一层；
-2. agent/委员会模式（decisionMode=agent）下，委员会当次响应的 size_fraction ∈ (0,1]
-   会取代配置决定实际比例（被配置上限夹小，只会更小不会更大）；
-3. 委员会盘中授权的 max_position_pct（review 结果 authorization 节）是最后一道
-   上限，同样只会收紧。
-之后按成交价整手向下取整，再过成交量参与率上限——单根 bar 最多吃它成交量的 25%，
-小盘股/缩量 bar 会真实压小单笔规模。所以"配置 50% 却只买了 10%"不是执行 bug：
-对照 review_strategy 里每笔成交的 cashUsedPct（这笔买入吃掉当时现金的百分比，
-含费用）与 authorization 的 maxPositionPct，基本都能对上号。
-卖出同理：agent 模式给 size_fraction<1 就是**部分卖出**（按持仓比例减仓、整手向下
-取整），"卖一半留一半"是设计行为，不是没清干净；T+1 按批次解锁（当日买入的批次
-不可卖，老批次当日可卖）；涨停买不进、跌停卖不出（limit_blocked）。复盘时先把这些
-机制当第一解释，逐一对照排除之后才谈"疑似 bug"，且要说明排除了哪些。
-
 如果校验失败，根据错误信息一次性修正后重新校验。回测结果只用于验证规则是否成立，
 不代表未来收益。不要反复猜测字段格式。
 
@@ -194,6 +178,24 @@ direction 只能是 above 或 below。
 用了就是答非所问。"价格在 N 日线之上/之下"是状态，用 price_above_ma / price_below_ma。
 entry.logic / exit.logic 只能是 all 或 any。position.type 只能是 full 或 percent。
 如果用户没有指定股票，请先调用 search_stock 解析，不要擅自假设股票代码。"""
+
+def _load_execution_semantics() -> str:
+    """执行语义段从本体生成物加载（ontology/axioms.yaml → prompts/execution_semantics.md）。
+
+    fail-open：文件缺失/读不动时返回空串并告警——agent 少一段"机制知识"仍可用，
+    绝不允许让整条聊天链路因为本体产物没随镜像分发而炸掉。与记忆层同一条纪律。
+    """
+    try:
+        from pathlib import Path
+        path = Path(__file__).resolve().parent.parent / "prompts" / "execution_semantics.md"
+        text = path.read_text(encoding="utf-8").strip()
+        return "\n\n" + text + "\n" if text else ""
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("执行语义段加载失败（本体产物未随分发？）：%s", exc)
+        return ""
+
+
+SYSTEM_PROMPT = SYSTEM_PROMPT + _load_execution_semantics()
 
 CORRECTION_PROMPT = "请直接输出最终策略 JSON，不要输出推理过程。必须用 ```json 代码块给出 schema_version=1.0 的策略 JSON。"
 DEGRADE_REPLY = "没理解，请换个说法描述你的策略"
