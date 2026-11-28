@@ -7,6 +7,7 @@ import com.happyericsix.stocktracker.repository.UserRepository;
 import com.happyericsix.stocktracker.service.JobRunService;
 import com.happyericsix.stocktracker.service.MessageService;
 import com.happyericsix.stocktracker.service.StrategyHealthMinerService;
+import com.happyericsix.stocktracker.service.StrategyExperimentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -33,22 +34,35 @@ public class StrategyHealthJob {
     private final UserRepository userRepository;
     private final MessageService messageService;
     private final JobRunService jobRunService;
+    private final StrategyExperimentService experimentService;
 
     public StrategyHealthJob(StrategyHealthMinerService miner,
                              StrategyRepository strategyRepository,
                              UserRepository userRepository,
                              MessageService messageService,
-                             JobRunService jobRunService) {
+                             JobRunService jobRunService,
+                             StrategyExperimentService experimentService) {
         this.miner = miner;
         this.strategyRepository = strategyRepository;
         this.userRepository = userRepository;
         this.messageService = messageService;
         this.jobRunService = jobRunService;
+        this.experimentService = experimentService;
     }
 
     @Scheduled(cron = "0 0 16 * * SAT", zone = "Asia/Shanghai")
     public void runWeekly() {
         jobRunService.runWithHeartbeat(JobRunService.JOB_STRATEGY_HEALTH, this::mineAndNotify);
+    }
+
+    /**
+     * 杀线盯守（S2，2026-11-28）：交易日 20:35——净值补账（20:30）落完最后一格后，
+     * 对所有 ADOPTED 实验做当日判定。破线自动回退是保护不是惩罚，数字进 outcomeNote。
+     */
+    @Scheduled(cron = "0 35 20 * * MON-FRI", zone = "Asia/Shanghai")
+    public void evaluateKillLines() {
+        jobRunService.runWithHeartbeat(JobRunService.JOB_STRATEGY_HEALTH,
+                experimentService::evaluateKillLines);
     }
 
     /** 体检 + 摘要消息（手动端点与定时共用；消息按幂等键周幂等）。 */

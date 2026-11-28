@@ -62,11 +62,13 @@ class InternalStrategyControllerTest {
                 Mockito.mock(com.happyericsix.stocktracker.service.StrategyHealthMinerService.class);
         com.happyericsix.stocktracker.job.StrategyHealthJob healthJob =
                 Mockito.mock(com.happyericsix.stocktracker.job.StrategyHealthJob.class);
+        com.happyericsix.stocktracker.service.StrategyExperimentService experimentService =
+                Mockito.mock(com.happyericsix.stocktracker.service.StrategyExperimentService.class);
         return new InternalStrategyController(userRepository, strategyRepository,
                 paperTradingService, tradeJournalService,
                 expectationService, jobRunService,
                 authorizationRepository, backfillService,
-                minerService, healthJob, periodicService, TOKEN);
+                minerService, experimentService, healthJob, periodicService, TOKEN);
     }
 
     /** 用户 + 策略都解析成功的最小桩；服务层默认返回 null（各节 fail-open 置 null）。 */

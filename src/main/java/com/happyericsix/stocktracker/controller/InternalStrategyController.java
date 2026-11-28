@@ -15,6 +15,7 @@ import com.happyericsix.stocktracker.repository.UserRepository;
 import com.happyericsix.stocktracker.service.ExpectationService;
 import com.happyericsix.stocktracker.service.PaperEquityBackfillService;
 import com.happyericsix.stocktracker.service.StrategyHealthMinerService;
+import com.happyericsix.stocktracker.service.StrategyExperimentService;
 import com.happyericsix.stocktracker.job.StrategyHealthJob;
 import com.happyericsix.stocktracker.service.PaperPeriodicReviewService;
 import com.happyericsix.stocktracker.service.PaperTradingService;
@@ -88,6 +89,7 @@ public class InternalStrategyController {
     private final PaperAuthorizationRepository paperAuthorizationRepository;
     private final PaperEquityBackfillService paperEquityBackfillService;
     private final StrategyHealthMinerService strategyHealthMinerService;
+    private final StrategyExperimentService strategyExperimentService;
     private final StrategyHealthJob strategyHealthJob;
     private final PaperPeriodicReviewService paperPeriodicReviewService;
     private final String internalToken;
@@ -101,6 +103,7 @@ public class InternalStrategyController {
                                       PaperAuthorizationRepository paperAuthorizationRepository,
                                       PaperEquityBackfillService paperEquityBackfillService,
                                       StrategyHealthMinerService strategyHealthMinerService,
+                                      StrategyExperimentService strategyExperimentService,
                                       StrategyHealthJob strategyHealthJob,
                                       PaperPeriodicReviewService paperPeriodicReviewService,
                                       @Value("${internal.api-token:}") String internalToken) {
@@ -113,6 +116,7 @@ public class InternalStrategyController {
         this.paperAuthorizationRepository = paperAuthorizationRepository;
         this.paperEquityBackfillService = paperEquityBackfillService;
         this.strategyHealthMinerService = strategyHealthMinerService;
+        this.strategyExperimentService = strategyExperimentService;
         this.strategyHealthJob = strategyHealthJob;
         this.paperPeriodicReviewService = paperPeriodicReviewService;
         this.internalToken = internalToken;
@@ -532,6 +536,57 @@ public class InternalStrategyController {
         }
         return ResponseEntity.ok(Map.of("ok", true, "summary", summary,
                 "candidates", strategyHealthMinerService.mineAll()));
+    }
+
+    /**
+     * 军师链（spec S1）：为策略跑一轮 候选→假设→回测对比→注册实验（待人批准）。
+     * 三铁律（活跃≤1/驻留期/单变量）在服务层拦截；军师 LLM 停摆不影响现状。
+     */
+    @PostMapping("/paper/experiments/run")
+    public ResponseEntity<Map<String, Object>> runExperiment(
+            @RequestParam Long strategyId,
+            @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        if (!authorized(token)) {
+            return unauthorized();
+        }
+        String summary = strategyExperimentService.runForStrategy(strategyId);
+        return ResponseEntity.ok(Map.of("ok", true, "summary", summary));
+    }
+
+    /** 人批（唯一生效门）：新配置整体生效、父版备份、杀线盯守开启。 */
+    @PostMapping("/paper/experiments/{id}/approve")
+    public ResponseEntity<Map<String, Object>> approveExperiment(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        if (!authorized(token)) {
+            return unauthorized();
+        }
+        return ResponseEntity.ok(Map.of("ok", true,
+                "summary", strategyExperimentService.approve(id)));
+    }
+
+    /** 人否：教训照写（FR7——被否的假设也是知识）。 */
+    @PostMapping("/paper/experiments/{id}/reject")
+    public ResponseEntity<Map<String, Object>> rejectExperiment(
+            @PathVariable Long id,
+            @RequestParam(required = false) String note,
+            @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        if (!authorized(token)) {
+            return unauthorized();
+        }
+        return ResponseEntity.ok(Map.of("ok", true,
+                "summary", strategyExperimentService.reject(id, note)));
+    }
+
+    /** 杀线评估（每日 20:35 定时 + 手动）：破线自动回退父版，活过驻留期转正。 */
+    @PostMapping("/paper/experiments/evaluate-kill-lines")
+    public ResponseEntity<Map<String, Object>> evaluateKillLines(
+            @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        if (!authorized(token)) {
+            return unauthorized();
+        }
+        return ResponseEntity.ok(Map.of("ok", true,
+                "summary", strategyExperimentService.evaluateKillLines()));
     }
 
     private <T> ResponseEntity<T> unauthorized() {

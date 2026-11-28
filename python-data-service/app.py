@@ -1043,6 +1043,34 @@ async def validate_strategy_config_endpoint(req: Request):
         return {"valid": False, "error": "校验服务异常，请稍后重试"}
 
 
+@app.post("/api/v1/strategist/hypothesis")
+async def strategist_hypothesis_endpoint(req: Request):
+    """军师会议（spec FR3，2026-11-28 S1）：候选病理 → 结构化假设。
+
+    Java 实验服务在体检挖掘出候选后调用。**系统级 LLM**（研究流水线与新闻解读
+    同级——每周最多 K 个假设，成本美分级；BYOK 留给执行侧）。假设空间纪律
+    （处方集封闭/单字段 DSL/证伪条件必填）在 agent/strategist.py 里逐条校验，
+    两次不合规如实放弃——军师不许骗人，也不许骗自己。
+    """
+    import asyncio
+    from agent import strategist
+
+    try:
+        data = await req.json()
+        candidate = data.get("candidate") or {}
+        strategy_config = data.get("strategy_config") or {}
+        parent_matrix = data.get("parent_matrix")
+        if not candidate or not strategy_config:
+            return {"ok": False, "error": "bad_request",
+                    "detail": "candidate 与 strategy_config 必填"}
+        result = await asyncio.to_thread(
+            strategist.generate_hypothesis, candidate, strategy_config, parent_matrix)
+        return result
+    except Exception as e:   # noqa: BLE001 —— 端点的兜底是信封不是 500
+        logger.error(f"strategist hypothesis error: {e}", exc_info=True)
+        return {"ok": False, "error": "internal", "detail": str(e)[:200]}
+
+
 def _friendly_rule_error(err: str) -> str:
     """pydantic 的报错第一行是英文元信息（"1 validation error for StrategyConfig"），
     人话在 "Value error, ..." 那行 —— 编辑面板要给用户看的是后者。找不到就退回第一行。"""

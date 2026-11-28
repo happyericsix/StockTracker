@@ -63,6 +63,18 @@ public class StrategyClient {
      * @param startDate  起点 YYYY-MM-DD，可空
      * @param endDate    终点 YYYY-MM-DD，可空
      */
+    /** 军师会议（spec FR3）：候选病理 → 结构化假设（系统级 LLM，封闭处方集校验）。 */
+    public JsonNode strategistHypothesis(JsonNode candidate, String configJson,
+                                         JsonNode parentMatrix) {
+        var body = new HashMap<String, Object>();
+        body.put("candidate", candidate);
+        body.put("strategy_config", raw(configJson));
+        if (parentMatrix != null) {
+            body.put("parent_matrix", parentMatrix);
+        }
+        return post("/api/v1/strategist/hypothesis", body);
+    }
+
     public JsonNode backtestMatrix(String configJson, java.util.List<String> symbols, int segments,
                                    String startDate, String endDate) {
         var body = new HashMap<String, Object>();
