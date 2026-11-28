@@ -42,16 +42,21 @@ def fail(msg: str) -> None:
     raise SystemExit(1)
 
 
-def load_sources() -> tuple[dict, dict]:
+def load_sources() -> tuple[dict, dict, dict]:
     vocab_path = ONTOLOGY / "vocabularies.yaml"
     axiom_path = ONTOLOGY / "axioms.yaml"
+    patho_path = ONTOLOGY / "pathologies.yaml"
     if not vocab_path.exists():
         fail(f"缺少 {vocab_path}")
     with open(vocab_path, encoding="utf-8") as f:
         vocabularies = yaml.safe_load(f)
     with open(axiom_path, encoding="utf-8") as f:
         axioms = yaml.safe_load(f)
-    return vocabularies, axioms
+    pathologies = {}
+    if patho_path.exists():
+        with open(patho_path, encoding="utf-8") as f:
+            pathologies = yaml.safe_load(f) or {}
+    return vocabularies, axioms, pathologies
 
 
 def validate(vocab: dict) -> None:
@@ -76,7 +81,7 @@ def validate(vocab: dict) -> None:
             seen_consts[const] = name
 
 
-def build_snapshot(vocab: dict) -> dict:
+def build_snapshot(vocab: dict, pathologies: dict | None = None) -> dict:
     vocabs = {}
     for name, spec in vocab.get("vocabularies", {}).items():
         vocabs[name] = {term["const"]: value
@@ -86,19 +91,49 @@ def build_snapshot(vocab: dict) -> dict:
         for prefix in spec.get("prefixes", [spec.get("prefix", "")]):
             if prefix:
                 prefixes.setdefault(prefix, name)
-    return {
-        "_meta": {
-            "meta_excludes": META_EXCLUDES,
-            # prefix -> 词汇名（Java 测试按它判定"哪些常量必须入册"）
-            "prefixes": prefixes,
-            # 词汇名 -> Java 常量类（默认 ExecutionContract；fact_key 在 ObjectiveFactKeys）
-            "vocab_classes": {
-                name: spec.get("java_class", "ExecutionContract")
-                for name, spec in vocab.get("vocabularies", {}).items()
-            },
+    meta = {
+        "meta_excludes": META_EXCLUDES,
+        # prefix -> 词汇名（Java 测试按它判定"哪些常量必须入册"）
+        "prefixes": prefixes,
+        # 词汇名 -> Java 常量类（默认 ExecutionContract；fact_key 在 ObjectiveFactKeys）
+        "vocab_classes": {
+            name: spec.get("java_class", "ExecutionContract")
+            for name, spec in vocab.get("vocabularies", {}).items()
         },
+    }
+    if pathologies and pathologies.get("pathologies"):
+        # 病理 id 集：挖掘器的枚举必须 ⊆ 它（同步测试比对），军师假设必须引用其一
+        meta["pathology_ids"] = sorted(pathologies["pathologies"].keys())
+    return {
+        "_meta": meta,
         "vocabularies": vocabs,
     }
+
+
+def write_pathology_module(pathologies: dict) -> None:
+    """病理学库进 Python 模块：军师（S1）prompt 素材，本先生成备用。"""
+    if not pathologies or not pathologies.get("pathologies"):
+        return
+    lines = ["PATHOLOGY_PRESCRIPTIONS = {"]
+    for key, rx in sorted((pathologies.get("prescriptions") or {}).items()):
+        zh = str(rx.get("zh", "")).replace('"', "'")
+        lines.append(f'    "{key}": "{zh}",')
+    lines.append("}")
+    lines.append("")
+    lines.append("PATHOLOGY_DEFS = {")
+    for pid, spec in sorted(pathologies["pathologies"].items()):
+        name = str(spec.get("name", "")).replace('"', "'")
+        detection = str(spec.get("detection", "")).replace('"', "'")
+        lines.append(f'    "{pid}": {{"name": "{name}", "detection": "{detection}",')
+        rx_list = ", ".join(f'"{r}"' for r in spec.get("prescriptions", []))
+        lines.append(f'        "prescriptions": [{rx_list}]}},')
+    lines.append("}")
+    content = "\n".join(["# === 病理学库（GENERATED —— ontology/pathologies.yaml）勿手改 ==="]
+                        + lines) + "\n"
+    path = ROOT / "python-data-service" / "agent" / "ontology_terms.py"
+    existing = path.read_text(encoding="utf-8").rstrip("\n")
+    path.write_text(existing + "\n\n" + content, encoding="utf-8", newline="\n")
+    print(f"[gen_ontology] ✓ {path.relative_to(ROOT)}（含病理学库）")
 
 
 def write_snapshot(snapshot: dict) -> None:
@@ -204,11 +239,12 @@ def write_docs(vocab: dict, axioms: dict) -> None:
 
 
 def main() -> None:
-    vocab, axioms = load_sources()
+    vocab, axioms, pathologies = load_sources()
     validate(vocab)
-    write_snapshot(build_snapshot(vocab))
+    write_snapshot(build_snapshot(vocab, pathologies))
     write_terms_module(vocab)
     write_axiom_module(axioms)
+    write_pathology_module(pathologies)
     write_prompt_sections(axioms)
     write_docs(vocab, axioms)
     print("[gen_ontology] 全部产物已生成（幂等：重复运行零 diff）")

@@ -14,6 +14,8 @@ import com.happyericsix.stocktracker.repository.StrategyRepository;
 import com.happyericsix.stocktracker.repository.UserRepository;
 import com.happyericsix.stocktracker.service.ExpectationService;
 import com.happyericsix.stocktracker.service.PaperEquityBackfillService;
+import com.happyericsix.stocktracker.service.StrategyHealthMinerService;
+import com.happyericsix.stocktracker.job.StrategyHealthJob;
 import com.happyericsix.stocktracker.service.PaperPeriodicReviewService;
 import com.happyericsix.stocktracker.service.PaperTradingService;
 import com.happyericsix.stocktracker.service.TradeJournalService;
@@ -85,6 +87,8 @@ public class InternalStrategyController {
     private final JobRunService jobRunService;
     private final PaperAuthorizationRepository paperAuthorizationRepository;
     private final PaperEquityBackfillService paperEquityBackfillService;
+    private final StrategyHealthMinerService strategyHealthMinerService;
+    private final StrategyHealthJob strategyHealthJob;
     private final PaperPeriodicReviewService paperPeriodicReviewService;
     private final String internalToken;
 
@@ -96,6 +100,8 @@ public class InternalStrategyController {
                                       JobRunService jobRunService,
                                       PaperAuthorizationRepository paperAuthorizationRepository,
                                       PaperEquityBackfillService paperEquityBackfillService,
+                                      StrategyHealthMinerService strategyHealthMinerService,
+                                      StrategyHealthJob strategyHealthJob,
                                       PaperPeriodicReviewService paperPeriodicReviewService,
                                       @Value("${internal.api-token:}") String internalToken) {
         this.userRepository = userRepository;
@@ -106,6 +112,8 @@ public class InternalStrategyController {
         this.jobRunService = jobRunService;
         this.paperAuthorizationRepository = paperAuthorizationRepository;
         this.paperEquityBackfillService = paperEquityBackfillService;
+        this.strategyHealthMinerService = strategyHealthMinerService;
+        this.strategyHealthJob = strategyHealthJob;
         this.paperPeriodicReviewService = paperPeriodicReviewService;
         this.internalToken = internalToken;
     }
@@ -499,6 +507,31 @@ public class InternalStrategyController {
         jobRunService.record(JobRunService.JOB_PAPER_PERIODIC, JobRunService.STATUS_OK,
                 "手动补跑：" + summary);
         return ResponseEntity.ok(Map.of("ok", true, "summary", summary));
+    }
+
+    /**
+     * 手动触发"策略健康体检"（运维/军师 S1 消费入口，2026-11-28）：
+     * ?notify=true 时同步发送摘要消息（与周六定时同一入口），否则只返回候选数据。
+     * 全确定性纯代码，幂等可重复跑。
+     */
+    @PostMapping("/paper/health-mining")
+    public ResponseEntity<Map<String, Object>> healthMining(
+            @RequestParam(defaultValue = "false") boolean notify,
+            @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+        if (!authorized(token)) {
+            return unauthorized();
+        }
+        String summary;
+        if (notify) {
+            summary = strategyHealthJob.mineAndNotify();
+        } else {
+            Map<Long, List<com.happyericsix.stocktracker.service.StrategyHealthMinerService.Candidate>> found =
+                    strategyHealthMinerService.mineAll();
+            summary = found.isEmpty() ? "0 只策略有病理候选"
+                    : found.size() + " 只策略有病理候选";
+        }
+        return ResponseEntity.ok(Map.of("ok", true, "summary", summary,
+                "candidates", strategyHealthMinerService.mineAll()));
     }
 
     private <T> ResponseEntity<T> unauthorized() {

@@ -53,11 +53,20 @@ class InternalStrategyControllerTest {
 
     private InternalStrategyController controller(UserRepository userRepository,
                                                   StrategyRepository strategyRepository) {
+        TradeJournalService tradeJournalService = Mockito.mock(TradeJournalService.class);
+        ExpectationService expectationService = Mockito.mock(ExpectationService.class);
+        JobRunService jobRunService = Mockito.mock(JobRunService.class);
+        PaperEquityBackfillService backfillService = Mockito.mock(PaperEquityBackfillService.class);
+        PaperPeriodicReviewService periodicService = Mockito.mock(PaperPeriodicReviewService.class);
+        com.happyericsix.stocktracker.service.StrategyHealthMinerService minerService =
+                Mockito.mock(com.happyericsix.stocktracker.service.StrategyHealthMinerService.class);
+        com.happyericsix.stocktracker.job.StrategyHealthJob healthJob =
+                Mockito.mock(com.happyericsix.stocktracker.job.StrategyHealthJob.class);
         return new InternalStrategyController(userRepository, strategyRepository,
-                paperTradingService, Mockito.mock(TradeJournalService.class),
-                Mockito.mock(ExpectationService.class), Mockito.mock(JobRunService.class),
-                authorizationRepository, Mockito.mock(PaperEquityBackfillService.class),
-                Mockito.mock(PaperPeriodicReviewService.class), TOKEN);
+                paperTradingService, tradeJournalService,
+                expectationService, jobRunService,
+                authorizationRepository, backfillService,
+                minerService, healthJob, periodicService, TOKEN);
     }
 
     /** 用户 + 策略都解析成功的最小桩；服务层默认返回 null（各节 fail-open 置 null）。 */

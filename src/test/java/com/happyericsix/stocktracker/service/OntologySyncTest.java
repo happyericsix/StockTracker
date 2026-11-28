@@ -89,6 +89,21 @@ class OntologySyncTest {
         }
     }
 
+    /** 病理枚举（挖掘器）⊆ 本体病理学库：加病理先改 pathologies.yaml 再生成。 */
+    @Test
+    void pathologyEnumMatchesOntologyLibrary() throws Exception {
+        JsonNode ids = snapshot().path("_meta").path("pathology_ids");
+        assertTrue(ids.isArray() && !ids.isEmpty(), "快照缺 pathology_ids（生成器未处理病理学库？）");
+        Set<String> declared = new HashSet<>();
+        ids.forEach(node -> declared.add(node.asText().toUpperCase()));
+        for (StrategyHealthMinerService.Pathology pathology
+                : StrategyHealthMinerService.Pathology.values()) {
+            assertTrue(declared.contains(pathology.name()),
+                    "挖掘器病理 " + pathology + " 未入本体病理学库：先在 "
+                    + "ontology/pathologies.yaml 加条目并跑生成器");
+        }
+    }
+
     @Test
     void noUncapturedConstants() throws Exception {
         JsonNode root = snapshot();

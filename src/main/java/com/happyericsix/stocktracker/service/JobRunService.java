@@ -51,6 +51,8 @@ public class JobRunService {
     public static final String JOB_PAPER_DAILY = "paper-daily";
     /** 结算重试（16:10 / 17:10）：17:10 那轮是当天最后一次机会。 */
     public static final String JOB_PAPER_RETRY = "paper-retry";
+    /** 策略健康体检（周六 16:00，军师 S0）：六类病理挖掘，零病理不打扰。 */
+    public static final String JOB_STRATEGY_HEALTH = "strategy-health";
     /** 净值补账（20:30 + 启动时）：后端 15:30 没活着的日子，用痕迹回填/历史收盘价补曲线（不补交易）。 */
     public static final String JOB_PAPER_EQUITY_BACKFILL = "paper-equity-backfill";
     /** 周复盘（周五 16:30）：样本外验证 + 空转摘要。 */

@@ -1,0 +1,44 @@
+# 病理学库 —— 军师的假设空间（封闭处方集，spec FR2）
+# 每条病理：detection=判定规则（人话，代码实现以 StrategyHealthMinerService 为准）、
+# evidence_schema=候选包必须带的数字证据、prescriptions=可选处方（只能从这里选题）。
+# 军师（S1）生成假设时必须引用 pathology_id 且处方 ∈ 全集，防自由发挥。
+
+prescriptions:
+  cooldown:          { zh: "冷却期：止损/信号触发后 N 日禁止再入场", params: "N∈[2,10]" }
+  regime_filter:     { zh: "行情过滤：仅在指定 regime（趋势/震荡）下启用原规则", params: "regime∈{trend_up,trend_down,chop}" }
+  vol_target:        { zh: "波动率目标：按 ATR 分位数调整仓位上限", params: "分位窗口与系数" }
+  param_constraint:  { zh: "参数约束：收紧指标窗口/阈值的可行域", params: "字段与界" }
+  position_cap:      { zh: "仓位上限：压低 size_pct 或授权 max", params: "百分比" }
+  falsified_drop:    { zh: "证伪即弃：证据不支持时什么都不改（也是一种处方）", params: "-" }
+
+pathologies:
+  P1_signal_conflict:
+    name: 同日信号打架
+    detection: 同一 trade_date 既出现买入又出现卖出（尤其 买入当日即触发止损）
+    evidence_schema: "{date, buy_count, sell_count, same_day_stop: bool, pnl_of_day}"
+    prescriptions: [cooldown, param_constraint]
+  P2_stop_rebound:
+    name: 止损后反弹（止损过紧）
+    detection: 止损卖出后 5 个交易日内收盘价 ≥ 卖出价×1.02
+    evidence_schema: "{sell_date, sell_price, max_close_within_5d, rebound_pct}"
+    prescriptions: [param_constraint, vol_target]
+  P3_plan_idle:
+    name: 预案空转（入场条件与行情脱节）
+    detection: 连续 ≥3 份预案以 plan_trigger_not_met 收场且零成交
+    evidence_schema: "{consecutive_idle, last_entry_condition, span_days}"
+    prescriptions: [regime_filter, param_constraint]
+  P4_regime_mismatch:
+    name: 命中率分层下滑（策略假设与行情错配）
+    detection: 方向命中率按 regime 分层后，某层样本≥5 且命中≤40%
+    evidence_schema: "{regime, samples, hit_rate, other_regimes_hit}"
+    prescriptions: [regime_filter, falsified_drop]
+  P5_skip_starvation:
+    name: 机会饥饿（约束/系统类 skip 占比失衡）
+    detection: 近 60 条痕迹中 constraint+system 类占比 > 60%
+    evidence_schema: "{constraint_pct, system_pct, top_reason, total}"
+    prescriptions: [position_cap, param_constraint]
+  P6_lesson_recurrence:
+    name: 教训复发（同一症状反复出现）
+    detection: 同 symptom 的教训 occurrences ≥ 2 且仍 active
+    evidence_schema: "{symptom, occurrences, first_at, last_at}"
+    prescriptions: [cooldown, regime_filter, position_cap, falsified_drop]

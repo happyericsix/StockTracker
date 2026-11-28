@@ -6,6 +6,14 @@
       "CONVENE_FLAG_AUTH_REVIEW",
       "CONVENE_FLAG_PATTERN_ESCALATION"
     ],
+    "pathology_ids": [
+      "P1_signal_conflict",
+      "P2_stop_rebound",
+      "P3_plan_idle",
+      "P4_regime_mismatch",
+      "P5_skip_starvation",
+      "P6_lesson_recurrence"
+    ],
     "prefixes": {
       "ADJUST_": "adjust_mode",
       "BACKTEST_": "fact_key",
