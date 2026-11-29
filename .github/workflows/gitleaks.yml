@@ -1,0 +1,21 @@
+# 密钥泄露扫描（2026-11-29 加）：每次推送/PR 自动全量扫描，
+# 拦截"手滑把密钥/口令/个人信息提交进公开仓库"。
+# 本地可先行自检：pip install gitleaks && gitleaks detect --no-banner -v
+name: gitleaks
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 全历史扫描（不只本次增量）：历史里的密钥同样致命
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,8 @@
+# gitleaks 白名单：仅豁免"明确安全"的误报项，新增豁免必须写清理由
+[[allowlists]]
+  description = "测试专用 RSA 私钥：仅服务集成测试的 JWT 签名，生产密钥走运行时挂载（secrets/，不入库），二者无关联"
+  paths = ['''^src/test/resources/test-app\.key$''']
+
+[[allowlists]]
+  description = ".env.example 模板占位值（change-me / sk-xxx 等），非真实凭证"
+  paths = ['''^\.env\.example$''']

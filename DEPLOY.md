@@ -67,6 +67,7 @@ cd /opt/stock-tracker
 cp .env.example .env
 vim .env    # 改成强随机：MYSQL_ROOT_PASSWORD / INTERNAL_API_TOKEN / LLM_AES_KEY（openssl rand -hex 24）
             # DEEPSEEK_API_KEY 可选——2026-10-25 起用户 AI 花用户自己的 Key，它只服务新闻解读等系统级任务
+            # VITE_BAIAN_CONTACT_EMAIL=你的公示邮箱（公安备案要求全站展示；不配则页脚不显示该行）
 ```
 
 `secrets/` 里是 JWT 签名密钥（app.key/app.pub）。**要么从本机拷贝，要么在服务器重新生成**
@@ -113,6 +114,7 @@ DeepSeek Key（点「测试连通性」应通过）** → 自选股加 sh600519 
 - [x] 内部接口令牌无公开默认值：`.env` 未配置时 compose 拒绝启动（2026-10-05 安全检查修复）
 - [x] nginx 限流：`/api/v1/auth/` 1r/s（防爆破）、其余 API 10r/s，超限 429
 - [ ] `.env` 各项全部改掉示例值（MYSQL_ROOT_PASSWORD / INTERNAL_API_TOKEN / THS_AES_KEY / LLM_AES_KEY 用 `openssl rand` 生成）
+- [ ] `VITE_BAIAN_CONTACT_EMAIL` 已配置（公安备案公示邮箱；改后需 `docker compose build frontend` 重建镜像才生效）
 - [ ] **注册开关**：先 `AUTH_REGISTRATION_ENABLED=true` 部署 → 注册自己的账号 → 改 `false` →
       `docker compose up -d` 重建。（BYOK 后用户 AI 花自己的 Key；这条约束新闻解读等
       系统级额度与注册滥用的资源面）

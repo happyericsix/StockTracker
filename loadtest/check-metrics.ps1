@@ -8,12 +8,14 @@
 #
 # 用法：powershell -ExecutionPolicy Bypass -File .\check-metrics.ps1
 #       .\check-metrics.ps1 -BaseUrl http://localhost:8080 -Username loadtest_0
+# 密码改为必填参数（2026-11-29 脱敏：不把测试口令写进公开仓库）
 param(
     [string]$BaseUrl = 'http://localhost:8080',
     [int]$IntervalSec = 5,
     [string]$OutCsv = "$PSScriptRoot\metrics.csv",
     [string]$Username = 'loadtest_0',
-    [string]$Password = 'REDACTED'
+    [Parameter(Mandatory = $true)]
+    [string]$Password
 )
 
 # 指标清单——各自回答一个问题：

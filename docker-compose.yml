@@ -136,6 +136,10 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        # 备案联系邮箱（BeianFooter 公示用）：真实值放 .env 不入库，
+        # 不配则页脚不渲染该行（开源副本默认行为）
+        - VITE_BAIAN_CONTACT_EMAIL=${VITE_BAIAN_CONTACT_EMAIL:-}
     container_name: stock-tracker-nginx
     ports:
       - "80:80"
